@@ -4,7 +4,7 @@ Choose this path for a new, single-instance evaluation console with a browser si
 
 ## Choose the right resource
 
-1. Create a new **Public Repository** application using `https://github.com/essamharoon/ANF-Community`, branch `coolify-console`. Select **Dockerfile**, base directory `/`, file `/Dockerfile`. Leave the build and start commands empty. The RC4 tag predates this Dockerfile.
+1. Choose **Public Repository**, enter `https://github.com/essamharoon/ANF-Community.git` and click **Check Repository**. Leave the default branch at `main`, even if the field is locked. Coolify can detect the root `Dockerfile` there. If you previously scanned the repository, click **Scan Again**. Confirm **Dockerfile** as the build pack, base directory `/` and file `/Dockerfile`. Leave build and start commands empty. The RC4 tag predates this Dockerfile.
 2. Set **Ports Exposes** to `8080`. Use a dedicated HTTPS hostname pointing at the Coolify server. Give it to only one resource. If another app already has that hostname, test on a separate hostname first. Keep host port mappings empty.
 3. Use one replica and stop the previous instance before starting a replacement. Never overlap two writers on the same database. Add three persistent Docker volumes with unique names for this installation. Mount one each at `/data`, `/vault` and `/snapshots`. Empty named volumes inherit the image's directory ownership. For bind mounts use private writable directories owned by UID 1000. Never reuse another installation's storage.
 4. In a private terminal with Node.js installed, generate a random key and its digest. Save the key in your password manager. Only the digest goes into Coolify. Do not share the output.
@@ -38,6 +38,7 @@ A recorded installation on 20 December 2026 selected the standalone gateway repo
 
 | What you see | What to do |
 | --- | --- |
+| Smart Scan shows “No Dockerfile or Compose file found” | Check that the repository is ANF-Community on `main` and the base directory is `/`. Refresh the repository scan. If it still suggests Railpack, choose **Dockerfile** manually and specify `/Dockerfile`. |
 | `No such container` immediately after `docker rm -f` | If the helper then starts and the build continues, this was cleanup of an absent helper. Look for the first subsequent failure. |
 | Kernel memory swappiness warning | This alone does not establish a startup failure. Check the runtime logs and health status. |
 | `New container started` or `Rolling update completed`, followed by 503 | Open the application's **Logs** tab. Check the first startup exception, restart count, exposed port, domain routing and health check. Deployment logs alone cannot prove readiness. |
