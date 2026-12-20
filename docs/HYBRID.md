@@ -3,7 +3,7 @@
 Use Node 24. Install the tarball into the host application. See README for the required providers and approval process. A hybrid instance exposes an embedded runtime and a server-to-server REST API backed by that same runtime. It is single-operator infrastructure with application-defined tenant isolation. There is no hosted account portal, billing or managed deployment.
 
 ```js
-import {createHybrid, remoteClient} from '@anf/sdk'
+import {createHybrid, remoteClient} from '@anf-community/sdk'
 const {runtime, app} = createHybrid(options)
 const server = app.listen(8080, '127.0.0.1')
 const local = await runtime.discover(credential)

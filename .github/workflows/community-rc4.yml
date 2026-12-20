@@ -1,0 +1,56 @@
+name: ANF Community RC4
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/community-rc4.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run community:check
+      - run: npm run check
+      - run: npm run test:channel
+      - run: node --test console/test.mjs console/*.test.mjs
+      - run: npm run test:chatgpt
+      - run: npm run demo:protocols
+      - run: npm run validate:rc
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm pack --ignore-scripts
+      - run: node scripts/consumer.mjs anf-community-sdk-1.0.0-rc.4.tgz
+      - run: sha256sum anf-community-sdk-1.0.0-rc.4.tgz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: community-rc4
+          path: |
+            anf-community-sdk-1.0.0-rc.4.tgz
+            SHA256SUMS
+  release:
+    needs: verify
+    if: github.repository == 'essamharoon/ANF-Community' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: community-rc4
+      - run: sha256sum -c SHA256SUMS
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0-rc.4 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "ANF Community 1.0.0-rc.4" \
+            --notes "Agent Channels, signed seller discovery and five synthetic service demos, MCP and A2A clients, WebMCP registration, ARD discovery, and console update and undo. See docs/RELEASE.md for installation and limitations." \
+            anf-community-sdk-1.0.0-rc.4.tgz SHA256SUMS

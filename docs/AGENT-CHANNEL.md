@@ -48,7 +48,7 @@ The crawler reads the ANF manifest from operator-approved domains. It checks the
 
 ### Publish on your own domain
 
-Use [agentChannel](../src/channel.ts) as a dedicated Express app behind your HTTPS ingress. Preserve the exact public Host header. Apply request limits, abuse protection and monitoring. The example below shows the wiring inside your application. Supply the provider implementations and reviewed policy digest described in the [developer reference](../README.md#developer-reference--100-rc3).
+Use [agentChannel](../src/channel.ts) as a dedicated Express app behind your HTTPS ingress. Preserve the exact public Host header. Apply request limits, abuse protection and monitoring. The example below shows the wiring inside your application. Supply the provider implementations and reviewed policy digest described in the [developer reference](../README.md#developer-reference--100-rc4).
 
 ```js
 import { planChannel, agentChannel } from './dist/index.js'

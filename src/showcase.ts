@@ -35,7 +35,7 @@ export function mountShowcase(app:Express,origin:string,quota:Quota,audit:AuditS
     approvals:{async verifyAndConsume(){return false}},
     authorize:({effect,capability,principal,input})=>effect==='read'&&principal.tenantId==='isolated-examples'&&
       demoSkills.some(s=>s.id===capability)&&cities.some(city=>city===input.city)})
-  const card:AgentCard={provider:undefined,name:'ANF Community examples',description:'Synthetic read-only examples. Send one data part with capability and input.city (Riyadh or Jeddah).',version:'1.0.0-rc.3',
+  const card:AgentCard={provider:undefined,name:'ANF Community examples',description:'Synthetic read-only examples. Send one data part with capability and input.city (Riyadh or Jeddah).',version:'1.0.0-rc.4',
     supportedInterfaces:[{url:origin+'/demo/a2a',protocolBinding:'JSONRPC',protocolVersion:'1.0',tenant:''}],
     capabilities:{streaming:false,pushNotifications:false,extensions:[]},securitySchemes:{},securityRequirements:[],
     defaultInputModes:['application/json'],defaultOutputModes:['application/json'],

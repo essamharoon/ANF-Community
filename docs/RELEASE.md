@@ -1,4 +1,4 @@
-# ANF Community 1.0.0-rc.3
+# ANF Community 1.0.0-rc.4
 
 Use this release candidate for evaluation with synthetic data. The source checkout includes the console, sample applications and test suite. The npm package contains the SDK and CLI.
 
@@ -18,16 +18,17 @@ From a clean checkout with dependencies installed, run the following checks.
 
 ```sh
 npm run check
+npm run test:channel
 node --test console/test.mjs console/*.test.mjs
 npm run test:chatgpt
 npm run demo:protocols
 npm run validate:rc
 npm audit --omit=dev --audit-level=high
 npm pack --ignore-scripts
-node scripts/consumer.mjs anf-sdk-1.0.0-rc.3.tgz
+node scripts/consumer.mjs anf-community-sdk-1.0.0-rc.4.tgz
 ```
 
-Install the tarball from its local path with npm. Once the registry lists this exact version, you can also use `npm install --ignore-scripts @anf/sdk@1.0.0-rc.3`. The intended npm tag is `next`.
+Install the tarball from its local path with npm. Once the registry lists this exact version, you can also use `npm install --ignore-scripts @anf-community/sdk@1.0.0-rc.4`. The intended npm tag is `next`.
 
 The console ships with an RC2 interface fallback. Undo keeps workspace data and does not reverse external actions. See [release controls](INTEROPERABILITY.md#console-releases).
 

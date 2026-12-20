@@ -318,7 +318,7 @@ function releasePanel(){
 function settings(){
  return title('Workspace security and deployment information.')+releasePanel()+protection()+
  `<div class="panel">${head('ANF Community')}
- <div class="item">${info('ANF SDK · 1.0.0-rc.3','Embedded runtime with server-to-server REST access')}</div>
+ <div class="item">${info('ANF SDK · 1.0.0-rc.4','Embedded runtime with server-to-server REST access')}</div>
  <div class="item">${info('Gateway endpoint',location.origin+'/v1')}</div>
  <div class="item">${info('Console access','Scoped agent reads and owner-approved workflow submissions.')}</div></div>`
 }

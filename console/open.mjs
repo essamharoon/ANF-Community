@@ -49,7 +49,7 @@ export function installOpen({app,origin,engine,guest,small,demoEnabled,quota,aud
   })
   const card=(path,server,description)=>app.get(path+'/server-card',(_,res)=>publish(res,cardType,{
     $schema:'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',name:server,description,
-    version:'1.0.0-rc.3',remotes:[{type:'streamable-http',url:origin+path,supportedProtocolVersions:['2025-11-25']}]
+    version:'1.0.0-rc.4',remotes:[{type:'streamable-http',url:origin+path,supportedProtocolVersions:['2025-11-25']}]
   }))
   card('/registry/mcp','org.anf/directory','Public service directory. Read-only metadata.')
   if(demoEnabled()){

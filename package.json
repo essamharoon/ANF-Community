@@ -1,6 +1,6 @@
 {
-  "name": "@anf/sdk",
-  "version": "1.0.0-rc.3",
+  "name": "@anf-community/sdk",
+  "version": "1.0.0-rc.4",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -51,7 +51,9 @@
     "dist",
     "LICENSE",
     "docs/SDK.md",
-    "docs/HYBRID.md"
+    "docs/HYBRID.md",
+    "docs/AGENT-CHANNEL.md",
+    "docs/RELEASE.md"
   ],
   "types": "./dist/index.d.ts",
   "bin": {

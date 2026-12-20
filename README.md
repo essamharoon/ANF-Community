@@ -33,7 +33,7 @@ The example imports a ticketing API, exposes one public price lookup and starts 
 
 Five minutes is a local setup target. The example uses synthetic data and a simulated issuer. Public discovery requires an HTTPS deployment, a trusted issuer and a directory connected to the agent. Installing ANF alone does not enroll your business in ChatGPT or other AI platforms.
 
-**Use the main branch for Agent Channels.** The [RC3 release](docs/RELEASE.md) predates this feature.
+**[Community RC4](docs/RELEASE.md)** includes Agent Channels. The SDK package is `@anf-community/sdk`. Use the source checkout above for the console and sample apps.
 
 ## Explore ANF Community
 
@@ -105,7 +105,7 @@ Open [the interactive preview](http://127.0.0.1:4177/) and select Oasis. The wid
 
 ANF needs an API or handler you control. A site URL alone cannot grant access to its business logic. The backend owns identity, record-level checks, inventory and final execution. Public discovery is disabled by default.
 
-**Community** includes all ten modules under [Apache 2.0](LICENSE). The [1.0.0-rc.3 candidate](docs/INTEROPERABILITY.md) is for evaluation. The reference console is single-owner. Payments use a sandbox, model adapters require your own client, and staging checks do not certify a production deployment.
+**Community** includes all ten modules under [Apache 2.0](LICENSE). The [1.0.0-rc.4 candidate](docs/INTEROPERABILITY.md) is for evaluation. The reference console is single-owner. Payments use a sandbox, model adapters require your own client, and staging checks do not certify a production deployment.
 
 ## Choose your next step
 
@@ -116,7 +116,7 @@ ANF needs an API or handler you control. A site URL alone cannot grant access to
 
 If you try ANF, share the type of application you connected, which operation you exposed and what would make the next integration easier. Keep real tokens, customer data and private API descriptions out of examples.
 
-## Developer reference · 1.0.0-rc.3
+## Developer reference · 1.0.0-rc.4
 
 Use Node 24. For local demos keep NODE_ENV unset. Production mode is automatic
 when NODE_ENV is production. Setting hardened to true or supplying an approvedDigest
@@ -133,7 +133,7 @@ or prove the identity of a reviewer.
 Example host wiring with application-provided dependencies:
 
 ```js
-import { fromPlan, run, SqliteQuota } from '@anf/sdk'
+import { fromPlan, run, SqliteQuota } from '@anf-community/sdk'
 // Illustrative single-host limits. Choose values after capacity review.
 const quota = new SqliteQuota("/var/lib/anf/quota.db", {
   discover: {tenant: 600, agent: 60, user: 30},
@@ -178,7 +178,7 @@ security testing, monitoring and rollback. No live deployment is included.
 From a new Node project, install the local tarball using its actual path.
 
 ```sh
-npm install /path/to/anf-sdk-1.0.0-rc.3.tgz
+npm install /path/to/anf-community-sdk-1.0.0-rc.4.tgz
 npx --no-install anf init
 ```
 
@@ -208,7 +208,7 @@ npm start
 npm run demo:protocols
 npm run demo:journey
 npm pack
-node scripts/consumer.mjs anf-sdk-1.0.0-rc.3.tgz
+node scripts/consumer.mjs anf-community-sdk-1.0.0-rc.4.tgz
 ```
 
 npm start builds the SDK, checks local registration and simulated approvals, and writes ANF-preview.html. The consumer check installs the tarball in a temporary directory, runs a sample app, checks the public TypeScript surface and removes the directory. It needs npm registry access or a populated cache.

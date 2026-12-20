@@ -14,7 +14,7 @@ Run `npx --no-install anf init api.json books`. In books/anf.json set service to
 
 ```js
 import {readFileSync} from 'node:fs'
-import {fromPlan,run} from '@anf/sdk'
+import {fromPlan,run} from '@anf-community/sdk'
 const read = name => JSON.parse(readFileSync('books/'+name+'.json','utf8'))
 const service = fromPlan(read('openapi'),read('anf'),{
   findBook: ({isbn}) => ({isbn,title:'Demo book'})
@@ -70,7 +70,7 @@ const binding = approvalBinding(principal,'warehouse.holdStock',input,'attempt-1
 Host code authenticates the human separately and verifies tenant membership and consent. Use the authenticated user ID, exact verified agent and explicitly granted scopes. Do not accept them from a tool. Store database files in a restricted directory. Keep credentials, grant secrets and approvals outside model context and logs.
 
 ```js
-import {JwtIdentity,DelegatedIdentity} from '@anf/sdk'
+import {JwtIdentity,DelegatedIdentity} from '@anf-community/sdk'
 const issuer = new JwtIdentity({issuer:trustedIssuer,audience:resourceId,jwks:publicKeys})
 const identity = new DelegatedIdentity(dbPath,issuer)
 const session = await identity.issue(accessToken,{

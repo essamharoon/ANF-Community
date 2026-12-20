@@ -101,7 +101,7 @@ export function installDirectory({app,action,read,save,tx,secureChange,auth,log,
   })
   app.post('/registry/mcp',caller,small,async(req,res)=>{
     if(!req.body||Array.isArray(req.body))return res.sendStatus(400)
-    const server=new Server({name:'org.anf/directory',version:'1.0.0-rc.3'},{capabilities:{tools:{}}})
+    const server=new Server({name:'org.anf/directory',version:'1.0.0-rc.4'},{capabilities:{tools:{}}})
     server.setRequestHandler(ListToolsRequestSchema,async()=>({
       tools:(await engine.discover(guest)).some(c=>c.id==='directory.search')?[tool]:[]}))
     server.setRequestHandler(CallToolRequestSchema,async({params})=>{

@@ -9,7 +9,7 @@ npm ci --ignore-scripts
 npm run demo:apps
 ```
 
-Open [the examples](http://127.0.0.1:4178/demo/). Choose a service and city and select **Run request**. Open the request details to compare the MCP and A2A inputs. Stop with Ctrl+C. The SDK tarball also works from an empty directory with `npm exec --yes --package=./anf-sdk-1.0.0-rc.3.tgz -- anf demo`. Five minutes is a target after Node is installed. Download times depend on network speed.
+Open [the examples](http://127.0.0.1:4178/demo/). Choose a service and city and select **Run request**. Open the request details to compare the MCP and A2A inputs. Stop with Ctrl+C. The SDK tarball also works from an empty directory with `npm exec --yes --package=./anf-community-sdk-1.0.0-rc.4.tgz -- anf demo`. Five minutes is a target after Node is installed. Download times depend on network speed.
 
 | Example | What you can test |
 | --- | --- |
@@ -57,8 +57,8 @@ For a provider that exposes `/mcp`, inspect its card separately. Prepare private
 
 ## Console releases
 
-Open **Settings → Console releases** or click the version beside the environment name. The launcher packages RC3 with the RC2 interface as a compatible fallback. RC3 adds a public catalog preview, a demo shortcut, direct links to each example and protocol payloads. The supervisor, storage schema and security fixes are shared.
+Open **Settings → Console releases** or click the version beside the environment name. The launcher packages RC4 with the RC2 interface as a compatible fallback. RC3 adds a public catalog preview, a demo shortcut, direct links to each example and protocol payloads. The supervisor, storage schema and security fixes are shared.
 
-- **Undo** switches to RC2 and keeps the workspace. **Update** returns to RC3. Only the available direction is enabled. Deployment operators stage a new, reviewed pair through their existing build process. The buttons never fetch a user-supplied URL or install arbitrary code.
+- **Undo** switches to RC2 and keeps the workspace. **Update** returns to RC4. Only the available direction is enabled. Deployment operators stage a new, reviewed pair through their existing build process. The buttons never fetch a user-supplied URL or install arbitrary code.
 - Expect a short interruption. Wait for active work to finish. The owner must confirm with the current key. Managed environments also require MFA and a recent verified backup. The service commits the selection after readiness and attempts automatic recovery if trial startup fails.
 - Selection persists on restart for the same deployment. A new staged build starts its bundled current version. Undo changes code only. It cannot reverse a booking, payment, database migration or workspace edit. Direct runs without the supervisor show version information only.

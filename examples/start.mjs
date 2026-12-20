@@ -1,4 +1,4 @@
-import {provider, Registry, selectionService, selectionRequest, MemoryClaims} from '@anf/sdk';
+import {provider, Registry, selectionService, selectionRequest, MemoryClaims} from '@anf-community/sdk';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import {writeFileSync,readFileSync} from 'node:fs';

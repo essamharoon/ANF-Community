@@ -31,7 +31,7 @@ export async function startA2aServer(runtime:Runtime, credential:string):Promise
   const url='http://127.0.0.1:'+(server.address() as AddressInfo).port;
   const security={schemes:{bearer:{list:[]}}};
   const card:AgentCard={
-    name:'ANF session-bound agent',description:'Local structured capability invocation',version:'1.0.0-rc.3',
+    name:'ANF session-bound agent',description:'Local structured capability invocation',version:'1.0.0-rc.4',
     supportedInterfaces:[{url:url+'/a2a',protocolBinding:'JSONRPC',protocolVersion:'1.0',tenant:''}],
     provider:undefined,capabilities:{streaming:false,pushNotifications:false,extensions:[]},
     securitySchemes:{bearer:{scheme:{$case:'httpAuthSecurityScheme',value:{description:'Local session token',scheme:'Bearer',bearerFormat:'opaque'}}}},

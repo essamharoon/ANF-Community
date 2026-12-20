@@ -9,14 +9,14 @@ Use this checklist in an authorized checkout of [essamharoon/ANF-Community](http
 ## Automated steps
 
 1. Use an existing trusted checkout if available. Otherwise clone the repository with the operator's existing Git credentials. If unavailable, report that repository access is required. Never ask for a token in chat.
-2. Work in the repository root. Confirm `package.json` identifies `@anf/sdk`, `package-lock.json` is present, and the Node major version is 24. Use a private, disposable checkout for an independent install. `npm ci` replaces the dependency directory.
+2. Work in the repository root. Confirm `package.json` identifies `@anf-community/sdk`, `package-lock.json` is present, and the Node major version is 24. Use a private, disposable checkout for an independent install. `npm ci` replaces the dependency directory.
 3. Run each command in order. Stop and report the first failed step with sensitive values redacted.
 
 ```sh
 git rev-parse HEAD
 node --version
 npm --version
-node -e "if(process.versions.node.split('.')[0]!=='24'||require('./package.json').name!=='@anf/sdk')process.exit(1)"
+node -e "if(process.versions.node.split('.')[0]!=='24'||require('./package.json').name!=='@anf-community/sdk')process.exit(1)"
 npm ci --ignore-scripts
 npm run community:check
 ```

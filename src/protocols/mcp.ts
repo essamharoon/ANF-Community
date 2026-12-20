@@ -8,7 +8,7 @@ type Runtime = ReturnType<typeof run>;
 /** A session-bound MCP server. Credential is injected by the trusted host,
  * never taken from tool arguments. Production remote auth is not implemented. */
 export function createMcpServer(runtime: Runtime, credential: string, views:ReadonlyMap<string,View>=new Map(),serverName='anf') {
-  const server = new Server({name:serverName,version:'1.0.0-rc.3'}, {capabilities:{tools:{},resources:{}}});
+  const server = new Server({name:serverName,version:'1.0.0-rc.4'}, {capabilities:{tools:{},resources:{}}});
   async function visible(){
     return (await runtime.discover(credential)).flatMap(c=>{
       const view=views.get(c.id);

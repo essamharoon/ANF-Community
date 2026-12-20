@@ -23,7 +23,7 @@ try{
  assert.match(readFileSync(join(cwd,'anf-local/inspector.html'),'utf8'),/findBook/);
 
  write('app.mjs',`
- import {fromPlan,run,policyDigest} from '@anf/sdk';
+ import {fromPlan,run,policyDigest} from '@anf-community/sdk';
  import {readFileSync} from 'node:fs';
  import assert from 'node:assert/strict';
  const read=file=>JSON.parse(readFileSync(file,'utf8'));
@@ -38,7 +38,7 @@ try{
  assert.equal(hits,1);
  `);
  execute(process.execPath,'app.mjs');
- write('probe.mts',`import {negotiateClient, type ClientProfile, fromPlan} from '@anf/sdk';
+ write('probe.mts',`import {negotiateClient, type ClientProfile, fromPlan} from '@anf-community/sdk';
  const p:ClientProfile={platform:'local',revision:'1',transports:['mcp'],links:false,components:[],ui:false};
  const mode=negotiateClient(p);
  const binding=fromPlan({}, {}, {lookup:input=>input.id});
