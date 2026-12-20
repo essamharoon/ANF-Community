@@ -49,5 +49,5 @@ export function renderView({presentation,rows,truncated}){
  else if(p.layout==='table')body=`<div class="scroll"><table><thead><tr>${fields.map(f=>`<th>${esc(f.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${fields.map(f=>`<td>${cell(r,f)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
  else if(p.layout==='text')body=`<pre>${esc(applyDesign({rows,presentation:p},p).text)}</pre>`
  else body=`<div class="v-${p.layout}">${rows.map(r=>`<article>${fields.map(f=>`<div><small>${esc(f.label)}</small><bdi>${cell(r,f)}</bdi></div>`).join('')}</article>`).join('')}</div>`
- return `<section class="view stack" style="--accent:${p.color}" dir="${dir}" lang="${p.locale}"><h3>${esc(p.title)}</h3>${body}${truncated?'<small>First 50 results</small>':''}</section>`
+ return `<section class="view stack" style="--accent:${p.color}" dir="${dir}" lang="${p.locale}"><h3>${esc(p.title)}</h3>${body}${truncated?'<small>More results available</small>':''}</section>`
 }

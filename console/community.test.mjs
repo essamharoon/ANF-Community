@@ -43,3 +43,47 @@ test('Presentation accepts only approved fields, escaped text and a fixed set of
  for(const patch of [{layout:'html'},{color:'red'},{fields:view.fields.slice(1)},{fields:view.fields.map(()=>view.fields[0])},{direction:'javascript'},{locale:'x'}])
    assert.throws(()=>validateDesign({...view,...patch},op.columns))
 })
+
+test('A reviewed price GET uses visible IDs, limits requests and preserves zero and multiple currencies',async()=>{
+ const list='/products',path='/products/{sku}/offers'
+ const group={type:'array',items:{type:'object',properties:{code:{type:'string'},title:{type:'string'},token:{type:'string'}}}}
+ const schema={type:'object',properties:{entries:group}}
+ const spec={openapi:'3.1.0',paths:{
+   [list]:{get:{responses:{200:{content:{'application/json':{schema}}}}}},
+   [path]:{get:{parameters:[{in:'path',name:'sku',required:true,schema:{type:'string'}}]}},
+   '/staff':{get:{security:[{Staff:[]}]}}
+ }}
+ const draft=inventory(spec)
+ prepareDraft(spec,draft)
+ assert.equal(draft.rows[0].collection,'entries')
+ assert.deepEqual(draft.rows[0].suggestions,['code','title'])
+ const prices={path,source:'code',root:'offers',amount:'cost',currency:'unit',confirm:true}
+ const map=details=>proposal({...draft,id:'fixture'},{service:'catalog',base:'https://catalog.example.org',
+   ops:[{path:list,name:'browse',label:'Browse',root:'entries',layout:'cards',color:'#111111',columns:['title','code'],prices:details}]})
+ for(const patch of [{confirm:false},{source:'internal'},{path:'/staff'},{path:'https://other.example.org'},{amount:'token'}])
+   assert.throws(()=>map({...prices,...patch}))
+ const app=map(prices)
+ assert.equal(app.ops[0].anonymous,true)
+ const calls=[]
+ let ids=['A','A','B','C','D','E']
+ const service=compile(app,async url=>{
+   assert.equal(url.origin,app.base)
+   calls.push(url.pathname)
+   if(url.pathname===list)return {entries:ids.map(code=>({title:'Item',code,internal:1}))}
+   return {offers:url.pathname.includes('/B/')?[]:[{cost:'0.00',unit:'eur',private:1},{cost:15,unit:'USD'}]}
+ })
+ const invoke=()=>service.service.capabilities.browse.handler({})
+ const out=await invoke()
+ assert.equal(out.truncated,true)
+ assert.equal(out.rows.length,5)
+ assert.equal(calls.length,5)
+ assert.deepEqual(out.rows[0],{title:'Item',code:'A',price:'0.00 EUR, 15 USD'})
+ assert.equal(out.rows[2].price,'Unavailable')
+ ids=['../escape']
+ await assert.rejects(invoke())
+ assert.equal(calls.length,6)
+ schema.properties.other=group
+ const ambiguous=inventory(spec)
+ prepareDraft(spec,ambiguous)
+ assert.equal(ambiguous.rows[0].collection,undefined)
+})

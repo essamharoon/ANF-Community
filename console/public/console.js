@@ -2,7 +2,7 @@ import {mountDirectory} from './directory.js'
 import {mountModules,sections} from './modules.js'
 import {mountFlows} from './workflows.js'
 import {editor} from './builder.js'
-import {configure,display,example,mapping} from './studio.js'
+import {configure,display,example,mapping,progress} from './studio.js'
 const $=s=>document.querySelector(s)
 const root=$('#root'), modal=$('#modal')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -93,7 +93,7 @@ function discoverySummary(d){
  <code>API base · ${esc(d.base||'Check the documentation and enter the HTTPS base URL below')}</code><b>${d.count} operations · ${d.eligible} public GET candidates · ${d.reviewCount??0} anonymous reviews · ${d.workflowCount} workflow candidates</b>
  ${d.reviewCount===undefined?'<div class="tip">Older draft. Run Discover API again to create a new draft with anonymous review and parameter selection.</div>':''}
  <small>Counts can overlap. Check the API host and security requirements below. Use Workflows for authenticated operations.</small>
- ${state.security.protectedOwner?'<small>Before testing or publication, approve the API origin under <a class="link" href="#security">Modules → Security</a>. Use the exact HTTPS origin without a path.</small>':''}</div>`
+ ${state.security.protectedOwner?'<small>Before testing or publication, approve the API origin under <a class="link" target="_blank" rel="noopener" href="#security">Modules → Security</a>. Use the exact HTTPS origin without a path.</small>':''}</div>`
 }
 function overview(){
   const s=state.settings
@@ -123,16 +123,34 @@ const drafts=()=>state.drafts.filter(d=>!state.published.some(a=>a.id===d.id))
 function importer(){
  const sources=[...state.drafts,...(state.revelEnabled?[{id:'revel',title:'Revel'}]:[])]
  if(!sources.some(d=>d.id===chosen))chosen=sources[0]?.id||''
- return title('Import an API, then map public reads or build a workflow with authentication.',button('example','Try sample API','plus'))+
- discoveryForm()+discoverySummary(state.drafts.find(d=>d.id===chosen))+`
- <div class="panel pad" ${chosen?'':'hidden'}><label>Application<select id="sel">${sources.map(d=>`<option value="${esc(d.id)}" ${d.id===chosen?'selected':''}>${esc(d.title)}</option>`).join('')}</select></label></div>
- <div class="panel pad apart"><div><h2>Forms and workflows</h2><small>Connect a service credential and design a sequence of reads with an optional final write.</small></div>${link('workflows','Open workflows','workflows')}</div>
- <div id="studio" class="stack" hidden></div>
- <div class="panel" id="operations" ${chosen?'':'hidden'}><div class="head controls"><label>Filter operations<input id="filter" type="search" placeholder="Path, title or method"></label>${button('export','Export review','out')}</div><div id="ops"></div></div>`
+ const initial=chosen?2:1
+ return title('Set up a read-only tool for an AI agent. Each operation stays private until you approve publication.')+
+ `<div class="stack" id="journey">
+ <div id="progress">${progress(initial)}</div>
+ <div data-stage="1" class="stack" ${chosen?'hidden':''}>${discoveryForm()}
+ <div class="apart"><small>Explore the setup with a sample or resume a saved application.</small>${button('example','Try sample API','plus')}</div>
+ ${chosen?'<button class="primary" id="resume">Next · Select operations →</button>':''}</div>
+ <div data-stage="2" class="stack" ${chosen?'':'hidden'}>
+ <div class="panel pad controls"><label>Application<select id="sel">${sources.map(d=>`<option value="${esc(d.id)}" ${d.id===chosen?'selected':''}>${esc(d.title)}${d.created?' · '+esc(when(d.created)):''}</option>`).join('')}</select></label>
+ <button id="startover">← Back to discovery</button></div>
+ ${discoverySummary(state.drafts.find(d=>d.id===chosen))}
+ <div class="apart"><small>Need credentials, forms or write actions?</small>${link('workflows','Open workflows','workflows')}</div></div>
+ <div id="studio" class="stack"></div>
+ <div class="panel" id="operations" data-stage="2" ${chosen?'':'hidden'}><div class="head controls"><label>Filter operations<input id="filter" type="search" placeholder="Path, title or method"></label>${button('export','Export review','out')}</div><div id="ops"></div></div>
+ <div id="journeyFoot" class="stack" hidden><p class="warn" role="alert"></p><div class="apart"><button id="back">← Back</button><button id="next" class="primary">Next →</button></div></div></div>`
 }
 async function showSpec(){
  const version=epoch, id=chosen
  $('#sel').onchange=()=>{chosen=$('#sel').value;render().catch(report)}
+ const stage=number=>{
+   $('#progress').innerHTML=progress(number)
+   for(const item of document.querySelectorAll('#journey [data-stage]'))item.hidden=!item.dataset.stage.split(' ').includes(String(number))
+   const heading=$('#progress h2')
+   heading.focus({preventScroll:true})
+   window.scrollTo(0,0)
+ }
+ $('#startover').onclick=()=>stage(1)
+ $('#resume').onclick=()=>stage(2)
  const rows=await api('spec',{id})
  if(version!==epoch||id!==chosen)return
  const current=state.published.find(a=>a.id===id)
@@ -142,7 +160,7 @@ async function showSpec(){
   configure(studio,state.drafts.find(a=>a.id===id),current,rows,(btn,body)=>busy(btn,async()=>{
     await api('propose',body)
     await go('approvals')
-  }),body=>api('testapi',body))
+  }),body=>api('testapi',body),stage)
  }
  const data=rows.map(x=>({...x,binding:x.method==='GET'?state.routes.find(r=>r.path===x.path&&(r.app||'revel')===id)?.id||null:null}))
  const fill=()=>{
@@ -219,7 +237,15 @@ function setupModels(){
  })
 }
 function approvals(){
- return title('Review publication changes for this workspace.')+
+ const latest=state.requests[0]
+ const published=latest?.connector&&latest.status==='Published'&&state.published.find(a=>a.id===latest.connector)
+ const next=published?`<section class="stack">${progress(7)}
+ <div class="panel pad stack"><h2>${esc(published.title)} is published</h2>
+ <p>Try the read in Playground. Create a short-lived agent key with only the permissions you need. Store it on your server and keep the console key private.</p>
+ <div class="row">${button('try','Try in Playground','playground','primary',published.service+'.'+published.ops[0].name)}${link('agents','AI agents')}${link('models','AI tools')}</div>
+ <details><summary>Connect to ChatGPT</summary><p>For a private ChatGPT app, connect a supported remote MCP server that calls your gateway with scoped access. The gateway REST URL cannot be used as an MCP server. For your own OpenAI application, use AI tools to export definitions and execute calls on your server.</p></details></div></section>`:
+ latest?.connector&&latest.status==='Pending'?progress(6):''
+ return title('Review publication changes for this workspace.')+next+
  `<div class="panel">${head('Policy reviews',badge(pending().length+' pending'))}${state.requests.map(r=>`<div class="pad stack"><div class="apart">${info((r.title||'Revel')+' · '+when(r.at)+' AST',r.id.slice(0,8))}${badge(r.connector&&!r.next&&r.status==='Published'?'Unpublished':r.status,r.status==='Published'?'good':'')}</div>
  ${r.connector?`${r.previous?`<details><summary>Previous mapping</summary>${mapping(r.previous)}</details><p class="warn">Publishing removes existing agent permissions for this application.</p>`:''}${mapping(r.next)}<small class="mono">Review · ${esc(r.pin)}</small>`:`<div class="tip">Before · ${esc(names(r.before))}<br>After · ${esc(names(r.enabled))}</div>`}
  ${r.status==='Pending'?`<div class="row">${button('approve',r.connector&&!r.next?'Confirm unpublish':'Publish permissions','check','primary',r.id)}${button('reject','Reject',null,'warn',r.id)}</div>`:''}</div>`).join('')||blank('Nothing to review','Propose a change in Capabilities.',link('capabilities','Review capabilities'))}</div>`
@@ -488,7 +514,7 @@ document.addEventListener('click',async e=>{
    const sample=state.drafts.find(d=>d.base===example.servers[0].url&&d.title===example.info.title)
    chosen=sample?.id||(await api('import',{spec:example})).id
    await render()
-   $('#studio')?.scrollIntoView({block:'start'})
+   $('#progress')?.scrollIntoView({block:'start'})
  })
  if(a==='unpublish')return busy(b,async()=>{
    await api('propose',{id,ops:[],confirm:true})

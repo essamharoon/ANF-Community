@@ -124,14 +124,18 @@ export function describe(spec,row,studio=false){
   const top=resolve(schema)
   const data=top?.type==='array'?resolve(top.items):top
   const suggestions=[]
-  const props=data?.properties
+  // Suggest a collection only for a single unambiguous array of objects.
+  const arrays=studio&&top?.type==='object'?Object.entries(top.properties||{}).filter(([key,value])=>
+    identifier(key)&&!sensitive.test(key)&&resolve(value)?.type==='array'&&resolve(resolve(value).items)?.properties):[]
+  const collection=arrays.length===1?arrays[0][0]:undefined
+  const props=collection?resolve(resolve(arrays[0][1]).items).properties:data?.properties
   if(props&&typeof props==='object'&&!Array.isArray(props)){
     for(const key in props){
       if(suggestions.length>=16)break
-      if(identifier(key)&&!sensitive.test(key)&&['string','integer','boolean','number'].includes(resolve(props[key])?.type))suggestions.push(key)
+      if(identifier(key)&&!sensitive.test(key)&&['string','integer','boolean','number'].includes(scalar(resolve(props[key]))))suggestions.push(key)
     }
   }
-  return {args,suggestions,...(review?{review}:{}),...(omitted.length?{omitted}:{})}
+  return {args,suggestions,...(collection?{collection}:{}),...(review?{review}:{}),...(omitted.length?{omitted}:{})}
 }
 export function prepareDraft(spec,data){
   data.rows=data.rows.map(r=>({...r,...describe(spec,r,true)}))
@@ -161,7 +165,21 @@ export function proposal(draft,{base,service,ops},previous){
       selected.every(k=>r.args.some(a=>!a.required&&a.name===k)),'Select up to 12 supported inputs.')
     const args=r.args.filter(a=>a.required||selected.includes(a.name))
     check(args.length<=12,'Select at most 12 inputs including required fields.')
-    return {...(r.review?{anonymous:true}:{}),path:r.path,name:v.name,label:v.label.trim(),args,root:v.root,columns:v.columns,layout:v.layout,color:v.color}
+    let prices
+    const columns=[...v.columns]
+    if(v.prices){
+      const {path,source,root,amount,currency,confirm}=v.prices
+      const lookup=draft.rows.find(x=>x.path===path&&x.method==='GET')
+      const required=lookup?.args?.filter(a=>a.required)
+      check(confirm===true&&lookup!==r&&required?.length===1&&required[0].in==='path',
+        'Confirm a separate public price read with one required path input.')
+      check(columns.includes(source)&&columns.length<8&&!columns.includes('price'),'Include the source ID and leave room for a price field.')
+      check([amount,currency,...(root===''?[]:[root])].every(k=>field(k)&&!sensitive.test(k))&&amount!==currency,
+        'Choose separate public amount and currency fields and check the price collection path.')
+      prices={path,source,root,amount,currency,args:required}
+      columns.push('price')
+    }
+    return {...(r.review||prices?{anonymous:true}:{}),...(prices?{prices}:{}),path:r.path,name:v.name,label:v.label.trim(),args,root:v.root,columns,layout:v.layout,color:v.color}
   })
   return {id:draft.id,title:draft.title,base:baseURL(base),service,ops:mapped}
 }
@@ -182,6 +200,37 @@ export function projectResult(data,op){
     return out
   })
   return {rows,truncated:list.length>50,presentation:{title:op.label,columns:op.columns,layout:op.layout,color:op.color}}
+}
+// The same projected rows and approved reader are used by Test API and the gateways.
+export async function readResult(data,app,op,reader){
+  const lookup=op.prices
+  if(!lookup)return projectResult(data,op)
+  const result=projectResult(data,{...op,columns:op.columns.slice(0,-1)})
+  result.presentation.columns=op.columns
+  result.truncated ||= result.rows.length>5
+  result.rows=result.rows.slice(0,5)
+  const urls=result.rows.map(row=>{
+    const id=row[lookup.source]
+    check(typeof id==='string'||Number.isSafeInteger(id),'Choose a visible string or integer ID for the price lookup.')
+    return target(app,lookup,{[lookup.args[0].name]:String(id)}).href
+  })
+  const formatted=new Map()
+  await Promise.all([...new Set(urls)].map(async url=>{
+    const payload=await reader(new URL(url))
+    const items=lookup.root?pick(payload,lookup.root):payload
+    check(Array.isArray(items)||items&&typeof items==='object','Check the price collection path.')
+    const quotes=new Set()
+    for(const item of Array.isArray(items)?items:[items]){
+      const amount=pick(item,lookup.amount),currency=pick(item,lookup.currency)
+      if(amount==null||currency==null)continue
+      check(['number','string'].includes(typeof amount)&&/^\d{1,16}(?:\.\d{1,8})?$/.test(String(amount))&&
+        typeof currency==='string'&&/^[a-z]{3}$/i.test(currency),'Expected a decimal amount and a three-letter currency.')
+      quotes.add(String(amount)+' '+currency.toUpperCase())
+    }
+    formatted.set(url,[...quotes].slice(0,8).join(', ')+(quotes.size>8?' …':''))
+  }))
+  result.rows.forEach((row,i)=>{row.price=formatted.get(urls[i])||'Unavailable'})
+  return result
 }
 export function target(app,op,input){
   const query=new URLSearchParams()
@@ -213,7 +262,7 @@ export function compile(app,reader,designs=()=>({}),guard=()=>{}){
   for(const [i,r] of routesFor(app).entries()){
     const op=app.ops[i]
     capabilities[r.name]={fields:r.fields,effect:'read',description:op.label,handler:async (input,ctx)=>{
-      const projected=projectResult(await reader(target(app,op,input)),op)
+      const projected=await readResult(await reader(target(app,op,input)),app,op,reader)
       guard(projected.rows,ctx?.principal.agentId,'connector output')
       return applyDesign(projected,designs()[r.id])
     }}

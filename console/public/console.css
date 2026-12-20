@@ -216,3 +216,36 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
 .discovery h2{margin:4px 0 0}
 .discovery-result{font-size:14px;overflow-wrap:anywhere}
 .discovery input[type=file]{max-width:100%}
+
+/* Guided API setup */
+.journeyHeader ol{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0;margin:0;list-style:none;gap:6px}
+.journeyHeader li{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:13px;font-weight:600;border-top:3px solid var(--line);padding-top:10px}
+.journeyHeader li span{display:grid;place-items:center;border-radius:50%;width:23px;height:23px;background:var(--bg);font-size:12px}
+.journeyHeader li.done,.journeyHeader [aria-current]{border-color:var(--green);color:var(--green)}
+.journeyHeader .done span{background:var(--pale)}
+.journeyHeader [aria-current] span{color:white;background:var(--green)}
+.journeyHeader h2{font-size:25px;scroll-margin-top:190px;outline:none}
+.journeyHeader .over{color:var(--green)}
+#journey #publish .binding{background:white;min-width:0}
+#journey :is([role=alert],#studio,#bindings):empty{display:none}
+#journey .paramGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:8px;margin:12px 0}
+#journey .paramGrid label{background:var(--bg);padding:10px;border-radius:8px;margin:0;overflow-wrap:anywhere}
+#journey .paramGrid label:has(:checked){background:var(--pale)}
+#journey summary{cursor:pointer;font-weight:600;color:var(--green)}
+#journey details[open] summary{margin-bottom:12px}
+#journey .item,#journey .row,#journey .grow{overflow-wrap:anywhere;min-width:0}
+#journeyFoot{padding-bottom:18px}
+@media(max-width:1060px){
+ .journeyHeader li{flex-direction:column;font-size:11px}
+}
+@media(max-width:620px){
+ .journeyHeader ol{gap:3px}
+ .journeyHeader li{font-size:0;gap:0}
+ #journey #ops .item{flex-wrap:wrap}
+ #journey #ops .grow{flex-basis:65%}
+ #journey #ops button{width:100%}
+ #journey .controls label{min-width:100%}
+}
+#journeyFoot{position:sticky;bottom:0;padding:12px 0;background:var(--bg);border-top:1px solid var(--line);z-index:2}
+#journey .priceLookup{padding:14px;background:var(--bg);border-radius:9px;min-width:0}
+#journey .priceLookup select{max-width:100%}

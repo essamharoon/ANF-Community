@@ -17,7 +17,7 @@ Discovery never approves an origin, publishes permissions, creates a key or regi
 This walkthrough uses a private, read-only ticket search as an example. Follow the same steps with your own website and API host. The optional demo adapter can stay off.
 
 1. **Secure the owner account.** After [first sign-in on Coolify](COOLIFY.md#new-install-with-docker-compose), open **Settings → Owner security**. Rotate the initial key, save its replacement and select **Set up MFA**. For 1Password, paste **Copy setup URL for 1Password** into one **One-Time Password** field. Verify a six-digit code, save the recovery codes separately and check a second sign-in. [Authenticator help](OPERATIONS.md#pair-or-replace-an-authenticator).
-2. **Discover the API.** Enter the website under **Overview → Start with your website** and click **Discover API**. If you already see **Private draft**, continue with that draft. The empty discovery box above it is for another import. If discovery times out on Coolify, [check automatic HTTPS routing](COOLIFY.md#automatic-https-routing).
+2. **Discover the API.** Enter the website under **Overview → Start with your website** and click **Discover API**. If you already see **Private draft**, continue with that draft. Use **Back to discovery** for another import. If discovery times out on Coolify, [check automatic HTTPS routing](COOLIFY.md#automatic-https-routing).
 3. **Identify the correct address.** In the draft, compare the website, specification and API base. Verify the destination belongs to your provider. This example used the following addresses.
 
 | Where to use it | Example value |
@@ -28,7 +28,7 @@ This walkthrough uses a private, read-only ticket search as an example. Follow t
 
 4. **Check the API host.** Open **Modules → Security → Approved API origins**. If the API origin is listed, skip to step 6. For Revel, keep `https://revel-api.eh4.me`. The website `revel.eh4.me` helped find the API and needs no separate approval for this draft.
 5. **Approve a missing origin.** Enter the host from **API base** in **API hostname or HTTPS origin** and click **Approve origin**. ANF adds HTTPS to bare hostnames. Leave out paths such as `/api/openapi.json`. Check the full address in **Approve API origin** before entering your console access key and a fresh authenticator or recovery code. Check **I reviewed and approve this exact change** and click **Approve API origin**. Confirm the host appears in the list. Reviewed integrations can now contact that host and may send configured credentials. This step grants no agent access. If origins are fixed, the deployment administrator manages the list.
-6. **Find the intended read.** Return to **API importer**, select the saved application and click **Review all operations**. In **Filter operations**, enter the resource path, such as `/api/events/`. Check the method, path and status. The first dropdown entry, such as `GET /api/version`, is only a default selection. Leave it alone unless it is the read you intend to expose.
+6. **Find the intended read.** Return to **API importer → Select operations**, choose the saved application and use **Filter operations**. Enter a resource path such as `/api/events/`. Check the method, path and security guidance before selecting a read.
 
 At this point the application should still be a **Private draft**. Keep checkout, invitation and payment operations out of a read-only test.
 
@@ -36,13 +36,21 @@ At this point the application should still be a **Private draft**. Keep checkout
 
 **Upgrading an existing console?** Preserve the volumes and redeploy. Older drafts contain the previous operation inventory. Run **Discover API** again or reimport the original JSON to create a fresh draft. Keep the old draft until you have checked the new one. A new draft does not replace existing publications or grants.
 
-1. Under **Review all operations**, filter by the path. Use **Add operation** for a public GET or **Review anonymous read** for a candidate with authentication metadata. Check the reason beside the operation. If credentials are required, use [Workflows](WORKFLOWS.md) for supported schemes. Keep the original security declaration intact.
-2. Verify the provider permits anonymous access and the GET has no side effects. For an anonymous review, check the confirmation inside the operation. A successful HTTP response alone cannot establish permission to expose the data.
-3. Choose at most 12 inputs including required fields. Every selected input must be supplied by the agent on every call. Unselected query parameters stay out of the request. The importer checks up to 100 parameters per path and operation list. It supports strings, numbers, integers, booleans and nullable scalar forms. Omitted optional inputs appear below the checklist. Unsupported required inputs block the read.
-4. Enter a **Collection path** for a nested array or leave it blank for a root object or array. In **Visible fields in order**, list one to eight public scalar fields, separated by commas. Use dotted paths for nested fields.
-5. In **Test API**, fill in public sample values for each selected input. Review the destination, confirm the GET is safe and click **Test API**. ANF sends a real credential-free GET to the configured destination. The API provider may log the query. ANF shows at most three projected rows. Check that the fields contain only intended public data. The test creates no agent access or publication.
-6. For an anonymous review, a nonempty successful test is required. Request publication within 15 minutes in the same console session. Retest after changing the mapping or base URL, signing in again, or restarting the console. ANF retains a temporary fingerprint for this check. Sample inputs and responses are excluded from the saved mapping.
-7. When ready, confirm the selected public fields and click **Request publication**. Review the exact destination, inputs, outputs and scope in **Approvals**. Stop at the preview if you only want to test. Publication, agent grants and connecting a client are separate steps.
+Use **Back** and **Next** to move between steps without losing edits. The imported inventory is saved as a private draft. Unsubmitted field selections and test previews live in the current page. Switching applications, navigating away or reloading discards those edits. Open Security in a separate tab if you need to approve a host.
+
+1. **Discover.** Enter a website or OpenAPI URL, upload JSON or click **Try sample API**. If an application is already selected, **Back to discovery** opens this step.
+2. **Select.** Verify the application ID and API base. Filter by path or operation name. Use **Add operation** or **Review anonymous read**. Back from Inputs returns to the list so you can add another read or remove one using ×. Use **Next · Inputs** to resume. Use [Workflows](WORKFLOWS.md) for supported authenticated operations.
+3. **Configure inputs.** Check the action ID and display name. Verify anonymous access with the provider before confirming it. Choose at most 12 inputs including required ones. Each selected input is required on every call. The importer examines up to 100 parameters per list. Nullable scalars are supported. Unsupported optional query inputs are omitted and listed. Unsupported required inputs block the read.
+4. **Configure response.** Check **Collection path**. ANF suggests a path if the schema identifies a single top-level array of objects. Leave it blank for a root array or object. Choose one to eight public scalar fields in **Visible fields in order**. Use dots for nested fields. Expand **Appearance** to change layout or accent. The layout preview uses example values.
+5. **Test.** Review the GET destinations and enter public sample values. Confirm the request is safe and click **Test API**. The provider may log the query. ANF shows up to three projected rows. A successful test does not establish permission to expose the data. Anonymous reviews and linked prices require a successful, nonempty test. Stop here to preview only.
+6. **Review and publish.** Confirm the host, paths, inputs, fields and scope. Select **Request publication** within 15 minutes of a required test in the same session. Retest after changing the mapping or restarting. ANF retains a temporary fingerprint and excludes samples and responses from the mapping. In **Approvals**, inspect the request before choosing **Publish permissions**. Replacing a published mapping clears previous grants for that application.
+7. **Connect.** Try the published read in **Playground**. Under **AI agents**, issue a scoped key only when ready. **AI tools** exports model definitions. A private ChatGPT connection still requires a compatible remote MCP integration. Never give the console owner key to an agent.
+
+### Include prices from another GET
+
+If the main response already includes amount and currency, select those fields directly. Otherwise expand **Include prices from another GET** in step 4. Select a GET from this API with exactly one required path parameter and no other required inputs. Choose a visible ID field, the price collection path (blank for a root array or object), the amount field and the currency field. Verify public access and confirm the extra request. Leave one of the eight fields free. ANF appends a combined `price` field to the same result.
+
+A priced read returns at most five main rows and makes one extra credential-free request per distinct ID. It lists up to eight distinct decimal amount and three-letter currency pairs per row. It performs no currency conversion. Missing quotes appear as **Unavailable**. A failed request or invalid price format stops the read. A listed price gives no guarantee of availability, fees or final checkout cost.
 
 ### Example with Revel
 
@@ -56,6 +64,8 @@ Discover `revel.eh4.me` and keep `https://revel-api.eh4.me` approved. Filter for
 | Visible fields in order | `name, id, start, venue.name` |
 | Sample search | `AFC` |
 | Sample page_size | `1` |
+
+**To show a price on the event card**, keep `id` in the visible fields. Under **Include prices from another GET**, choose **List Tiers · GET /api/events/{event_id}/tickets/tiers**. Use `id` as the visible ID, leave the price collection path blank, and use `price` and `currency` as the two fields. Confirm access for both reads. ANF uses the event ID to fetch the tier prices. The agent only supplies the main search inputs.
 
 If the sample returns no results, use a term matching an upcoming event or deselect `search` and retest. An empty list cannot verify the projection. For a field error, check the collection path and choose scalar fields. For a failed GET, verify the approved origin, connectivity, anonymous access and a JSON response within 512 KiB.
 
@@ -95,9 +105,11 @@ ANF recognizes links to OpenAPI and Swagger JSON files, metadata tags such as `<
 
 ## Verification
 
+With Node.js 24, the repository dependencies, Python Playwright and Chromium installed, run `python3 integration/importer.py` from the repository root. It exercises all seven steps using a temporary local catalog and a fixture reader. Run `node --test console/community.test.mjs` to check price projection and request limits.
+
 Run `node --test console/discover.test.mjs` with Node.js 24 after `npm ci`. The tests cover unrelated domains, direct URLs, metadata links, redirect policy, address validation, response limits, owner access, draft isolation and the upload fallback.
 
-In a fresh workspace with the optional demonstration adapter disabled, entering `revel.eh4.me` found a public API base in the homepage configuration and loaded its OpenAPI 3.1 JSON description. The observed inventory contained 581 operations, 12 public GET candidates, 29 anonymous review candidates and 145 workflow candidates. Counts can overlap and change. In a disposable console, the browser test sent an anonymous event search with the two sample inputs above and reached pending review without approving publication. Live discovery and reads used the test environment's outbound proxy. Run `node --test console/security.test.mjs` to check the review rules with an unrelated catalog fixture.
+In a fresh workspace with the optional demonstration adapter disabled, entering `revel.eh4.me` found a public API base in the homepage configuration and loaded its OpenAPI 3.1 JSON description. The observed inventory contained 581 operations, 12 public GET candidates, 29 anonymous review candidates and 145 workflow candidates. Counts can overlap and change. In a disposable console, the browser test discovered the website, selected the event search and fetched the matching ticket tiers anonymously. The projected card contained a price and currency. The test stopped at pending review. Live discovery and reads used the test environment's outbound proxy. Run `node --test console/security.test.mjs` to check the review rules with an unrelated catalog fixture.
 
 An additional test simulated direct TCP timeouts and used the test environment's outbound proxy to reach the live website and specification. A separately imported and approved public event-list GET returned ten events. Revocation stopped the next invocation before any outbound call. A separate isolated Docker test used real TCP timeouts and a test TLS service named `coolify-proxy`. It observed one GET and one synthetic POST with the original Host and SNI. No live writes were made.
 

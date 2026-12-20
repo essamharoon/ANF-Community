@@ -1,0 +1,105 @@
+"""Exercise the guided importer in Chromium with a disposable local console."""
+import json
+import secrets
+import shutil
+import subprocess
+import tempfile
+from playwright.sync_api import sync_playwright, expect
+
+# The reader never sends requests to the example API.
+fixture = """
+import {consoleApp} from './console/server.mjs'
+import {createHash} from 'node:crypto'
+import {createServer} from 'node:http'
+const server=createServer()
+server.listen(0,'127.0.0.1',()=>{
+  const origin='http://localhost:'+server.address().port
+  const instance=consoleApp({origin,dir:process.argv[1],owner:createHash('sha256').update(process.env.TEST_KEY).digest('hex'),
+    reader:async url=>{
+      if(url.href!=='https://catalog.example.org/items?q=blue')throw Error('Unexpected request')
+      return {items:[{title:'Blue mug',internal:'hidden'}]}
+    }})
+  server.on('request',instance.app)
+  console.log(origin)
+})
+"""
+schema = {"type":"object","properties":{"items":{"type":"array","items":{
+    "type":"object","properties":{"title":{"type":"string"}}}}}}
+operation = {"summary":"Browse items","security":[{},{"Bearer":[]}],
+    "parameters":[{"name":"q","in":"query","schema":{"type":"string"}}],
+    "responses":{"200":{"content":{"application/json":{"schema":schema}}}}}
+spec = {"openapi":"3.1.0","info":{"title":"Catalog","version":"1"},
+    "servers":[{"url":"https://catalog.example.org"}],
+    "paths":{"/items":{"get":operation},"/categories":{"get":{"summary":"Categories"}}}}
+
+with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+    key = secrets.token_hex(32)
+    proc = subprocess.Popen([shutil.which('node'),'--input-type=module','-e',fixture,folder],
+                            stdout=subprocess.PIPE, text=True, env={'TEST_KEY':key})
+    try:
+        origin = proc.stdout.readline().strip()
+        assert origin.startswith('http://localhost:')
+        browser = playwright.chromium.launch(executable_path=shutil.which('chromium') or shutil.which('google-chrome'))
+        page = browser.new_page(viewport={'width':390,'height':850})
+        errors = []
+        page.on('pageerror',lambda exc: errors.append(str(exc)))
+        page.on('dialog',lambda dialog: dialog.accept())
+        page.goto(origin+'/#importer')
+        page.fill('#login input[name=key]',key)
+        page.click('#login button')
+
+        def step(number):
+            expect(page.locator('.journeyHeader [aria-current] span')).to_have_text(str(number))
+            assert page.evaluate('document.body.scrollWidth<=innerWidth')
+
+        step(1)
+        page.click('#fileFallback summary')
+        page.set_input_files('#import input[type=file]',{'name':'api.json','mimeType':'application/json',
+                                                       'buffer':json.dumps(spec).encode()})
+        page.click('#import button')
+        step(2)
+        page.click('#startover')
+        step(1)
+        page.click('#resume')
+        page.click('[data-map="1"]')
+        step(3)
+        page.click('#back')
+        page.click('[data-remove="0"]')
+        page.click('[data-map="0"]')
+        page.click('#next')
+        step(3)
+        page.check('[data-anonymous]')
+        page.check('[data-param]')
+        page.click('#next')
+        step(4)
+        expect(page.locator('[data-k=root]')).to_have_value('items')
+        page.click('#next')
+        step(4)
+        page.click('[data-suggestion=title]')
+        page.click('#back')
+        expect(page.locator('[data-param]')).to_be_checked()
+        page.click('#next')
+        expect(page.locator('[data-k=columns]')).to_have_value('title')
+        page.click('#next')
+        step(5)
+        page.click('#next')
+        step(5)
+        page.fill('[data-sample=q]','blue')
+        page.check('[data-consent]')
+        page.click('[data-test]')
+        expect(page.locator('[data-result]')).to_contain_text('Blue mug')
+        assert 'hidden' not in page.locator('[data-result]').inner_text()
+        page.click('#next')
+        step(6)
+        page.check('#publish [name=confirm]')
+        page.click('#request-publication')
+        page.click('[data-action=approve]')
+        step(7)
+        page.click('[data-action=try]')
+        expect(page.locator('h1')).to_have_text('Playground')
+        assert not errors,errors
+        browser.close()
+        print('Passed all seven steps with a local catalog fixture.')
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

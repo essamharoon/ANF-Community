@@ -73,7 +73,7 @@ The default and synced Compose files pass this setting through. Keep the same se
 - **Direct HTTPS timed out** — check that the proxy shares a Docker network with the console and any synced gateways. Confirm its network alias and its HTTPS route for each public hostname. Do not disable certificate verification.
 - **No public description** — try the direct OpenAPI JSON URL or [upload a sanitized file](API-DISCOVERY.md). A draft alone cannot fix connectivity for later API calls.
 
-For an existing installation, redeploy the same application from the updated branch with its volumes intact. Open **API importer**, enter the website and select **Discover API**. Check the source on the new private draft. Previous drafts retain their old inventory. Keep the API origin approved and [use Test API before publication](API-DISCOVERY.md#test-a-read-before-publication). After reviewing and approving a public read, verify it in **Playground**.
+For an existing installation, redeploy the same application from the updated branch with its volumes intact. Open **API importer**, choose **Back to discovery** if a draft is already selected, enter the website and select **Discover API**. Check the source on the new private draft. Previous drafts retain their old inventory. Keep the API origin approved and [use Test API before publication](API-DISCOVERY.md#test-a-read-before-publication). After reviewing and approving a public read, verify it in **Playground**.
 
 ## Manual Dockerfile setup
 

@@ -22,7 +22,7 @@ flowchart LR
 
 Enter your website URL and select **Discover API**. ANF looks for a public OpenAPI description and prepares a private draft. Review the destination, operations and fields before publishing. You can also paste an OpenAPI JSON URL or upload a file.
 
-**Test API** sends a credential-free GET and previews only selected fields before publication. Choose up to 12 inputs from larger parameter lists. For optional authentication, verify anonymous access and test the exact mapping. [Follow the walkthrough](docs/API-DISCOVERY.md#test-a-read-before-publication) or [try the Revel event search](docs/API-DISCOVERY.md#example-with-revel).
+The [guided importer](docs/API-DISCOVERY.md#test-a-read-before-publication) walks you through **Discover → Select → Inputs → Response → Test → Review → Connect**. Step 4 suggests collection paths and public field candidates. You can [include prices from a second GET](docs/API-DISCOVERY.md#include-prices-from-another-get). Use **Test API** to see projected results before requesting publication. [Try a real event search with ticket prices](docs/API-DISCOVERY.md#example-with-revel).
 
 Hosting ANF and your API on the same Coolify server? Use your public website URL. [Automatic HTTPS routing](docs/COOLIFY.md#automatic-https-routing) handles direct connection timeouts during discovery and approved calls.
 

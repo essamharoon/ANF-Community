@@ -69,7 +69,7 @@ To connect your own website, enter its URL and choose **Discover API**. Check th
 
 Already see **Private draft**? [Approve the API origin and find your first read](API-DISCOVERY.md#from-first-sign-in-to-an-approved-api-origin). For drafts made before anonymous review was added, run **Discover API** again. This creates a new private draft and preserves the previous one.
 
-**Test before publishing.** Under **Review all operations**, choose **Add operation** or **Review anonymous read**. Verify permitted use, select up to 12 inputs and specify the collection path and public output fields. Enter sample values and click **Test API** after confirming the GET is safe. Anonymous review requires a successful test in the same session within 15 minutes of requesting publication. [Follow the example and troubleshoot blocked reads](API-DISCOVERY.md#test-a-read-before-publication).
+**Follow the seven steps.** Discover the API, select an operation and configure its inputs. In **Step 4 · Configure response**, choose the collection and visible fields. If prices are returned separately, expand **Include prices from another GET**. In step 5, enter sample values and use **Test API**. Review and publish in step 6, then connect an agent in step 7. Only request publication when ready. [Follow the full walkthrough](API-DISCOVERY.md#test-a-read-before-publication) or [try an event card with ticket prices](API-DISCOVERY.md#example-with-revel).
 
 **Stop and restart.** Press Ctrl+C in the terminal, then run `npm run community` from the same checkout. Use the same owner key, or its replacement if you rotated it. ANF retains the database and an initial key digest under `~/.anf/community`. On Windows this is under your user profile. Keep the entire directory private and outside Git. The launcher cannot display the key again.
 
@@ -97,15 +97,16 @@ Select **Approve simulation**, review the request, supply fresh proof and choose
 
 The following steps are optional. Mapping and publication are local. Running this sample read makes a public HTTPS request to JSONPlaceholder. Never send credentials or private data to the sample.
 
-1. Choose **API importer → Try sample API**. Keep the default application ID `sample-posts` and select only **Find a post**.
-2. Verify `GET /posts/{id}`. Keep the root empty. Choose **Table** and select only `title, id`. Remove `body` if selected.
-3. Confirm the selected operation and choose **Request publication**.
-
-![Mapping the sample GET operation to two allowed output columns](images/install/06-mapping.png)
+1. Choose **API importer → Try sample API**. If you see an existing application, click **Back to discovery** first.
+2. In **Select operations**, keep `sample-posts`. Filter for **Find a post** and click **Add operation** for `GET /posts/{id}`.
+3. Keep the required `id` input and click **Next · Response**.
+4. Leave **Collection path** blank. Enter `title, id` in **Visible fields in order**. Expand **Appearance** to choose **Table**. Click **Next · Test**.
+5. After reviewing the sample destination, enter `1` for the sample ID, confirm the GET is safe and click **Test API**. Check the result and click **Next · Review**.
+6. Confirm the selected fields and choose **Request publication**.
 
 Under **Approvals**, verify the host, path, input, output and scope. Select **Publish permissions** and confirm. A managed deployment requires an approved origin, MFA and fresh proof. See step 10 before using staging.
 
-![Publication review of the sample-posts.findAPost capability](images/install/07-publish.png)
+7. After approval, **Connect** offers **Try in Playground**, **AI agents** and **AI tools**. Test the read before issuing keys.
 
 For a live sample read, open **Applications → Try in Playground**, enter `1` and choose **Run**. Expect a title and ID. A blocked public endpoint does not affect the offline simulation.
 
