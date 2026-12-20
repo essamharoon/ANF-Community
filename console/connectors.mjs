@@ -34,7 +34,7 @@ export function baseURL(s){
   const [host,...parts]=s.slice(8).replace(/\/$/,'').split('/')
   const name=host.toLowerCase()
   check(parts.every(segment)&&host.length<254&&host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x))
-    &&/\.[a-z]{2,63}$/.test(name)&&!/(^|\.)(eh4\.me|internal|localhost|local|test|lan|home|arpa|invalid|onion|example)$/.test(name),'Choose a public external API hostname and a fixed base path')
+    &&/\.[a-z]{2,63}$/.test(name)&&!/(^|\.)(anf\.eh4\.me|internal|localhost|local|test|lan|home|arpa|invalid|onion|example)$/.test(name),'Choose a public external API hostname and a fixed base path')
   return 'https://'+[name,...parts].join('/')
 }
 export function publicAddress(ip){

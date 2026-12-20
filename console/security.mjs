@@ -51,8 +51,8 @@ export function traffic(proxy){
     if(now!==minute){minute=now;total=0;buckets.clear()}
     const last=String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim()
     const ip=proxy&&isIP(last)?last:req.socket.remoteAddress
-    const login=/^\/admin\/(?:login|rotate|enroll|enable|disable|commitflow|saveflow|rotateflow|deleteflow|change|inspect)\/?$/i.test(req.path)
-    const access=/^\/admin\/(?:agent|review|release|registrydemo|registrystart|registrypublish|registryremove)\/?$/i.test(req.path)
+    const login=/^\/admin\/(?:login|rotate|enroll|replacefactor|enable|disable|commitflow|saveflow|rotateflow|deleteflow|change|inspect)\/?$/i.test(req.path)
+    const access=/^\/admin\/(?:agent|review|release|deployrelease|checkupdates|registrydemo|registrystart|registrypublish|registryremove)\/?$/i.test(req.path)
     const k=(health?'h':login?'s':access?'a':'r')+ip
     const count=(buckets.get(k)||0)+1
     if((!health&&++total>3600)||count>(health?180:login||access?10:360)){
@@ -145,26 +145,34 @@ export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,prote
       save('owner',sha(next));refresh(res);log('Owner','Rotated access key')
       return {key:next}
     }))
-    action('enroll',({key},res)=>{
-      ok(!factor()&&valid(key),'Check your current owner key and enrollment status.')
+    function pair({key},res,replacing){
       removeExpired()
       const seed=randomBytes(20)
-      pending.set(res.locals.sid,{seed,sealed:wrap(seed,key.trim()),until:Date.now()+10*minutes})
-      log('Owner','Started authenticator setup')
+      pending.set(res.locals.sid,{seed,replacing,sealed:wrap(seed,key.trim()),until:Date.now()+10*minutes})
+      log('Owner',replacing?'Started authenticator replacement':'Started authenticator setup')
       return {seed:base32(seed)}
+    }
+    action('enroll',(body,res)=>{
+      ok(!factor()&&valid(body.key),'Check your current owner key and enrollment status.')
+      return pair(body,res,false)
     })
+    action('replacefactor',(body,res)=>tx(()=>{
+      ok(!!factor())
+      requireProof(body)
+      return pair(body,res,true)
+    }))
     action('enable',({code},res)=>tx(()=>{
       const item=pending.get(res.locals.sid)
-      ok(!factor()&&item?.until>Date.now(),'Start authenticator setup again.')
+      ok(item?.until>Date.now()&&item.replacing===!!factor(),'Start authenticator setup again.')
       const last=match(item.seed,String(code||'').trim(),-1)
       ok(last>=0,'Enter the current six-digit code.')
       const recovery=Array.from({length:8},()=>randomBytes(16).toString('hex'))
       save('factor',{sealed:item.sealed,last,recovery:recovery.map(sha)})
-      refresh(res);log('Owner','Enabled authenticator')
+      refresh(res);log('Owner',item.replacing?'Replaced authenticator':'Enabled authenticator')
       return {recovery}
     }))
     action('disable',(body,res)=>tx(()=>{
-      ok(!protectedOwner,'This deployment requires MFA. Use the offline recovery process for a lost authenticator.')
+      ok(!protectedOwner||body.confirm===true,'Confirm disabling two-step verification.')
       ok(!!factor());requireProof(body)
       save('factor',null);refresh(res);log('Owner','Disabled authenticator')
     }))

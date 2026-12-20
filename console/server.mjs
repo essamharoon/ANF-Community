@@ -1,4 +1,5 @@
 import {publisher,syncMode} from '../scripts/gateway/sync.mjs'
+import {deployment} from './deployment.mjs'
 import {releases} from './updates.mjs'
 import {community} from './community.mjs'
 import {operations} from './operations.mjs'
@@ -32,7 +33,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -75,7 +76,12 @@ export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryD
   if(policyDigest(base)!==baseline)throw Error('Revel policy mismatch')
   const services=(apps,flows=live.flows)=>[...base,...apps.map(a=>compile(a,safeReader,designs,records.guard)),...flows.map(flow.compile)]
   const restored=read('directory',{apps:[],pin:baseline})
+  const linked=syncEnv&&syncMode(syncEnv)
+  const gatewayOrigin=linked?(syncEnv.ANF_PUBLIC_GATEWAY||syncEnv.ANF_GATEWAY_ORIGIN)?.replace(/:8080\/?$/,'').replace(/\/$/,''):null
+  if(linked&&(!gatewayOrigin?.startsWith('https://')||new URL(gatewayOrigin).origin!==gatewayOrigin||gatewayOrigin.includes(',')||gatewayOrigin===origin))
+    throw Error('Configure a distinct HTTPS gateway origin')
   const destinations=destinationPolicy(allowedOrigins,{protectedOwner,read,save,log,
+    reserved:[origin,gatewayOrigin].filter(Boolean),
     initial:[...restored.apps,...(restored.flows||[]).filter(f=>f.draft!=='sandbox')]})
   let live
   const enabled=()=>[...config().enabled,...live.extra.map(x=>x.id)]
@@ -142,16 +148,13 @@ export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryD
     return Object.assign(current,engine)
   }
   live=build(restored)
-  const sync=syncEnv&&syncMode(syncEnv)?publisher(syncEnv,chain.fingerprint,async()=>{
+  const sync=linked?publisher(syncEnv,chain.fingerprint,async()=>{
     const apps=live.apps.filter(app=>destinations.allows(app.base))
     const shared=await flow.sharedReads()
     const issued=db.prepare('SELECT id,digest,permissions,expires FROM agents WHERE revoked IS NULL AND expires>?').all(Date.now())
     return {apps,shared,designs:designs(),revel:revelEnabled?{enabled:config().enabled,theme:theme()}:null,
       agents:issued.map(a=>({id:a.id,digest:a.digest,expires:a.expires,scopes:scopes(JSON.parse(a.permissions))}))}
   }):null
-  const gatewayOrigin=sync?(syncEnv.ANF_PUBLIC_GATEWAY||syncEnv.ANF_GATEWAY_ORIGIN)?.replace(/:8080\/?$/,'').replace(/\/$/,''):null
-  if(sync&&(!gatewayOrigin?.startsWith('https://')||new URL(gatewayOrigin).origin!==gatewayOrigin||gatewayOrigin.includes(',')||gatewayOrigin===origin))
-    throw Error('Configure a distinct HTTPS gateway origin')
   const syncedActions=new Set(['review','agent','revoke','design','saveflow','rotateflow','deleteflow','pause','connect','theme'])
   const moduleQuota=new SqliteQuota(dir+'/modules-quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600,agent:90,user:60},write:{tenant:40,agent:30,user:30}})
   const modules=community({db,read,save,log,tx,auth,flow,quota:moduleQuota,ops:records,federation:access,evidence:chain,destinations})
@@ -227,7 +230,7 @@ export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryD
   app.use(traffic(proxy))
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
-    res.status(ok?200:503).json({ok,backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
+    res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
   })
   app.get('/health/live',(_,res)=>res.json({ok:true,service:'anf-console',connected:config().connected,build:process.env.REVISION||'local'}))
   const small=express.json({limit:16384,inflate:false}),large=express.json({limit:'4mb',inflate:false})
@@ -248,7 +251,9 @@ export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryD
       }
       log('Owner',path,'failed');res.status(e.safe?400:502).json({error:e.safe?e.message:'Unable to complete '+path+'. Check the service and retry.'})}
   })
-  const releaseStatus=releases({action,secureChange,auth,tx,ok,log,ready,ops,currentBackup})
+  const releaseStatus=releases({action,secureChange,auth,tx,ok,log,ready,ops,currentBackup,linked:!!sync})
+  const updates=deployment({env:updateEnv||{ANF_UPDATE_CHECK:'false'},transport:updateTransport,action,ok,auth,
+    secureChange,ready,backup:recovery.backup,log,current:releaseStatus().current,linked:!!sync&&!!ops&&protectedOwner})
   installDirectory({app,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)
@@ -268,7 +273,7 @@ export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryD
   })
   const agents=()=>db.prepare('SELECT id,name,permissions,expires,revoked FROM agents ORDER BY rowid DESC').all().map(a=>({...a,permissions:JSON.parse(a.permissions)}))
   const history=(limit,before=Number.MAX_SAFE_INTEGER)=>db.prepare('SELECT * FROM audit WHERE id<? ORDER BY id DESC LIMIT ?').all(before,limit)
-  action('state',()=>({gatewayOrigin,syncHealthy:sync?.healthy(),release:releaseStatus(),revelEnabled,pin:live.pin,designs:designs(),security:report(),settings:config(),theme:theme(),routes:[...builtin,...live.extra],enabled:enabled(),published:live.apps,agents:agents(),audit:history(80),drafts:read('drafts',[]).map(({rows,...d})=>({...d,count:rows.length})),requests:read('requests',[]),
+  action('state',()=>({gatewayOrigin,syncHealthy:sync?.healthy(),release:{...releaseStatus(),updates:updates.status()},revelEnabled,pin:live.pin,designs:designs(),security:report(),settings:config(),theme:theme(),routes:[...builtin,...live.extra],enabled:enabled(),published:live.apps,agents:agents(),audit:history(80),drafts:read('drafts',[]).map(({rows,...d})=>({...d,count:rows.length})),requests:read('requests',[]),
     totals:db.prepare("SELECT result,count(*) AS n FROM audit WHERE at>=? AND actor NOT IN ('Owner','Health monitor') AND instr(action,'.')>0 GROUP BY result").all(Date.now()-86400000)}))
   action('audit',({before})=>{ok(Number.isSafeInteger(before));return history(100,before)})
   action('connect',async(_,res)=>{
@@ -412,14 +417,14 @@ export function consoleApp({dir,owner,syncEnv,onOwnerLogin,resolveTxt,directoryD
     const code=err.type==='entity.too.large'?413:err.type==='entity.parse.failed'?400:err.status===415?415:503
     res.status(code).json({error:code===503?'Service unavailable':'Invalid request or file too large'})
   })
-  return {app,maintain,sync,drain:()=>{shutting=true;clearInterval(interval)},close:()=>{clearInterval(interval);quota.close();moduleQuota.close();db.close()},
+  return {app,maintain,sync,drain:()=>{shutting=true;clearInterval(interval)},close:()=>{updates.close();clearInterval(interval);quota.close();moduleQuota.close();db.close()},
     settle:()=>Promise.allSettled([testing,recovery.settle()])}
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   process.umask(0o077)
   const local=process.env.LOCAL_PROXY==='1'
   const instance=consoleApp({dir:process.env.DATA_DIR||'/data',owner:process.env.ADMIN_DIGEST,
-    syncEnv:process.env,
+    syncEnv:process.env,updateEnv:process.env,
     onOwnerLogin:local?()=>rmSync('/vault/initial-console-key',{force:true}):undefined,transport:local?proxyRead:fetch,
     allowedOrigins:process.env.ANF_ALLOWED_ORIGINS,origin:process.env.ANF_CONSOLE_ORIGIN||(local?staging:'http://localhost:8080'),
     revelEnabled:process.env.ANF_REVEL==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})

@@ -40,7 +40,7 @@ async function ownerDigest(){
 }
 async function start(){
   const secret=temporary?key():null
-  const instance=consoleApp({dir,origin,owner:temporary?digest(secret):await ownerDigest()})
+  const instance=consoleApp({dir,origin,updateEnv:temporary?undefined:process.env,owner:temporary?digest(secret):await ownerDigest()})
   const server=instance.app.listen(temporary?0:8080,'127.0.0.1')
   const close=async()=>{
     instance.drain()

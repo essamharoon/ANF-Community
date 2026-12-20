@@ -1,3 +1,4 @@
+import channel from '../../console/channel.json' with {type:'json'}
 import cluster from 'node:cluster'
 import express from 'express'
 import {isAbsolute} from 'node:path'
@@ -52,7 +53,9 @@ async function main(){
   app.disable('x-powered-by')
   let stopping=false,active=0
   app.get('/health/ready',async(_,res)=>{
-    try{await (linked?gateway.ready():store.ready());res.sendStatus(stopping?503:200)}catch{res.sendStatus(503)}
+    try{await (linked?gateway.ready():store.ready());if(linked)return res.status(stopping?503:200).set('Cache-Control','no-store').json({
+        ok:!stopping,service:'gateway',version:channel.version,commit:process.env.SOURCE_COMMIT})
+      res.sendStatus(stopping?503:200)}catch{res.sendStatus(503)}
   })
   if(linked){
     app.get('/health/live',(_,res)=>res.json({ok:true}))

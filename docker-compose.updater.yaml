@@ -1,0 +1,20 @@
+# Install as an independent Coolify application. Do not add it to the target stack.
+services:
+  updater:
+    build: .
+    command: ["node", "scripts/updater.mjs"]
+    expose: ["8080"]
+    restart: unless-stopped
+    environment:
+      SERVICE_FQDN_UPDATER_8080:
+      ANF_COOLIFY_ORIGIN: ${ANF_COOLIFY_ORIGIN:?Set the Coolify HTTPS origin}
+      ANF_COOLIFY_APP_UUID: ${ANF_COOLIFY_APP_UUID:?Set the synced application UUID}
+      ANF_COOLIFY_TOKEN: ${ANF_COOLIFY_TOKEN:?Set a private API token}
+      ANF_UPDATER_KEY: ${SERVICE_PASSWORD_64_ANFUPDATER}
+      ANF_UPDATE_CHANNEL: ${ANF_UPDATE_CHANNEL:-stable}
+      ANF_CONSOLE_ORIGIN: ${ANF_CONSOLE_ORIGIN:?Set the console HTTPS origin}
+      ANF_GATEWAY_ORIGIN: ${ANF_GATEWAY_ORIGIN:?Set the gateway HTTPS origin}
+    volumes:
+      - updater:/data
+volumes:
+  updater: {}

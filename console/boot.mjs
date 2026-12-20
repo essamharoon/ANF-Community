@@ -14,7 +14,7 @@ const cfg=JSON.parse(readFileSync(join(root,'console/channel.json'),'utf8'))
 const marker=join(dir,'console-slot.json')
 const stamp=createHash('sha256').update(JSON.stringify(cfg)).update(process.env.REVISION||'local').digest('hex')
 const slots=[{path:root,version:cfg.version}]
-if(cfg.previous){
+if(cfg.previous&&process.env.ANF_SYNC!=='console'){
   const prior=mkdtempSync(join(tmpdir(),'anf-previous-'))
   process.on('exit',()=>rmSync(prior,{recursive:true,force:true}))
   for(const name of ['console','src','scripts','package.json'])if(existsSync(join(root,name)))

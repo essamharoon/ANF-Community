@@ -300,3 +300,43 @@ test('Only successful owner sign-in releases the initial key copy',async()=>{
     rmSync(dir,{recursive:true,force:true})
   }
 })
+test('managed replacement keeps MFA active until new proof, revokes old recovery codes and sessions',async()=>{
+  const dir=tmp(),key=randomBytes(32).toString('hex'),a=await start(dir,key,{protectedOwner:true})
+  try{
+    const p=a.post
+    await p('login',{key})
+    const pair=async s=>p('enable',{code:totp(seed(s),Math.floor(Date.now()/30000))})
+    const first=await pair((await p('enroll',{key})).seed)
+    await p('replacefactor',{key},400)
+    await p('replacefactor',{key:'wrong',code:first.recovery[0]},400)
+    const next=await p('replacefactor',{key,code:first.recovery[0]})
+    await p('enable',{code:'bad'},400)
+    assert.ok((await p('state')).security.mfa)
+    const old=a.cookie()
+    const second=await pair(next.seed)
+    await p('state',{},401,old)
+    await p('login',{key,code:first.recovery[1]},401)
+    await p('login',{key,code:second.recovery[0]})
+  }finally{await a.close();rmSync(dir,{recursive:true,force:true})}
+})
+test('hosted owner can confirm disable, sign in and enable MFA again with a new secret',async()=>{
+  const dir=tmp(),key=randomBytes(32).toString('hex'),a=await start(dir,key,{protectedOwner:true})
+  try{
+    const p=a.post
+    async function enroll(){
+      const {seed:s}=await p('enroll',{key})
+      return p('enable',{code:totp(seed(s),Math.floor(Date.now()/30000))})
+    }
+    await p('login',{key})
+    const old=await enroll(),prior=a.cookie()
+    await p('disable',{key,confirm:true},400)
+    await p('disable',{key,code:old.recovery[0],confirm:true})
+    await p('state',{},401,prior)
+    await p('login',{key})
+    assert.equal((await p('state')).security.mfa,false)
+    await p('agent',{name:'blocked',days:1,ids:[],key},400)
+    await enroll()
+    assert.ok((await p('state')).security.mfa)
+    await p('login',{key,code:old.recovery[1]},401)
+  }finally{await a.close();rmSync(dir,{recursive:true,force:true})}
+})

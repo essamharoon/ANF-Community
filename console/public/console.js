@@ -266,7 +266,7 @@ function protection(){
  const s=state.security
  const backup=s.backup,good=backup&&Date.now()-backup.at<26*3600000
  return `<div class="panel">${head('Owner security',badge(s.mfa?'Two-step verification on':'Setup available',s.mfa?'good':'amber'))}
- <div class="item">${info('Authenticator app',s.mfa?s.recovery+' recovery codes remaining. Use one when your phone is unavailable.':'Pair an authenticator app to protect access with a second factor.')}${s.mfa?(s.protectedOwner?badge('Required'):button('disable','Disable MFA',null,'warn')):button('enroll','Set up MFA','key','primary')}</div>
+ <div class="item">${info('Authenticator app',s.mfa?s.recovery+' recovery codes remaining. Use one when your phone is unavailable.':'Pair an authenticator app to protect access with a second factor.')}${s.mfa?button('replacefactor','Replace authenticator')+button('disable','Disable MFA',null,'warn'):button('enroll','Set up MFA','key','primary')}</div>
  <div class="item">${info(s.sessions+' active session'+(s.sessions===1?'':'s'),'30 minutes of inactivity · 8 hours maximum.')}${button('endothers','Sign out other sessions')}</div>
  <div class="item">${info('Console access key',s.rotated?'Rotated since first setup.':'Rotate the initial key and save the replacement in a password manager.')}${button('rotate','Rotate key','key')}</div></div>
  <div class="panel">${head('Service health',button('health','Check health','refresh'))}
@@ -307,12 +307,40 @@ async function showReadiness(node,force=false){
 }
 const freshProof=()=>`<label>Current access key<input name="key" type="password" autocomplete="current-password" required></label><label>Fresh authenticator or recovery code<input name="code" autocomplete="one-time-code" required></label>`
 function releasePanel(){
+ const r=state.release,u=r.updates
+ const message=u.failed?'GitHub unavailable':!u.checked?(u.automatic?'Checking GitHub…':'Automatic checks off'):
+   !u.latest?'No matching release':u.newer?'Update available':'No newer release'
+ const notes=u.latest?'<a class="btn" target="_blank" rel="noopener noreferrer" href="https://github.com/essamharoon/ANF-Community/releases/tag/v'+esc(u.latest)+'">Release notes</a>':''
+ return '<div class="panel">'+head('Updates',badge(message,u.newer||u.failed?'amber':''))+
+  '<div class="item">'+info('Console v'+r.current,'Build '+r.revision+' · '+u.channel+' channel')+
+  button('checkUpdates','Check for updates','refresh')+'</div>'+
+  '<div class="item">'+info(u.latest?'Latest release v'+u.latest:'GitHub Releases',
+    (u.automatic?'Every '+u.interval:'Manual checks')+(u.checked?' · Last attempt '+new Date(u.checked).toLocaleString():''))+
+  notes+'</div>'+(u.linked?'<div class="item" id="deployment">'+
+  info('Console and gateway',u.configured?'Checking Coolify updater…':'Connect an independent updater and verify SOURCE_COMMIT to enable paired deployments.')+'</div>':'')+'</div>'+
+  (u.linked?'':stagedPanel())
+}
+async function deploymentPanel(el){
+ const u=state.release.updates
+ if(!el||!u.configured)return
+ try{
+   const d=await api('deployment')
+   if(!el.isConnected)return
+   const allowed=d.matching&&!d.active
+   const label=d.active?'Deployment in progress':d.matching?'Same build':'Verify both versions and commit IDs'
+   el.innerHTML=info('Gateway '+(d.gateway?'v'+d.gateway:'unavailable'),label+' · '+d.phase)+
+    '<div class="row">'+(allowed&&u.newer?button('paired','Update both',null,'primary','update'):'')+
+    (allowed&&d.previous?button('paired','Roll back to v'+d.previous.version,null,'warn','rollback'):'')+'</div>'
+   state.deployment=d
+ }catch{el.textContent='Updater unavailable. Check its HTTPS origin, key and health.'}
+}
+function stagedPanel(){
  const r=state.release
  const controls=['update','undo'].map(mode=>{
    const target=r[mode]
    return '<button type="button" data-action="switchRelease" data-id="'+mode+'" '+(!target||!r.available?'disabled':'')+'>'+esc((mode==='update'?'Update':'Undo')+(target?' → '+target:''))+'</button>'
  }).join('')
- return '<div class="panel">'+head('Console releases',badge(r.current,'good'))+
+ return '<div class="panel">'+head('Bundled console builds',badge(r.current,'good'))+
   '<div class="item">'+info('Build '+r.revision,r.managed?(r.update?'A reviewed update is staged.':r.undo?'Latest staged release. Undo restores the previous code.':'No additional release staged.'):'Use the managed launcher to switch releases.')+
   '<div class="row">'+controls+'</div></div><div class="item">The console restarts during a switch. Your workspace and records stay in place.</div></div>'
 }
@@ -339,9 +367,10 @@ async function render(){
  state=data
  const labels={overview:'Workspace',applications:'Integrations',agents:'Access',playground:'Tools'}
  root.innerHTML=`<aside>${brand}<nav>${Object.entries(tabs).map(([k,name])=>`${labels[k]?`<div class="over">${labels[k]}</div>`:''}<a href="#${k}" class="${(page===k||(k==='modules'&&sections.includes(page)))?'active':''}">${icon(k)}${name}${k==='approvals'&&pending().length?`<b>${pending().length}</b>`:''}</a>`).join('')}</nav>
- <div class="foot"><div class="row"><div class="av">A</div><div>Workspace<small>Owner</small></div><button class="plain" aria-label="Sign out" title="Sign out" data-action="logout">${icon('logout')}</button></div></div></aside>
+ <div class="foot"><a href="#settings"><small>ANF v${esc(state.release.current)}${state.release.updates.newer?' · Update available':''}</small></a><div class="row"><div class="av">A</div><div>Workspace<small>Owner</small></div><button class="plain" aria-label="Sign out" title="Sign out" data-action="logout">${icon('logout')}</button></div></div></aside>
  <main><header class="apart"><div class="row"><button class="plain mobile" aria-label="Menu" data-action="menu">${icon('menu')}</button><span class="sub">Workspace</span><span class="crumb">${icon('next',13)}</span><b>${tabs[page]||tabs.modules}</b></div><div class="row"><a href="#settings" title="Console releases" aria-label="Console releases">${badge('v'+state.release.current)}</a>${badge(location.hostname==='console.anf.eh4.me'?'Staging':'Community','amber')}<button aria-label="Refresh" title="Refresh" class="plain" data-action="reload">${icon('refresh',16)}</button></div></header><section class="page stack">${pages[page]()}</section></main>`
  window.scrollTo(0,0)
+ if(page==='settings')void deploymentPanel($('#deployment'))
  if(pages[page]===modulePage)await mountModules($('#cmPanel'),{page,state,api,modal,show,busy,toast,download,refresh:render})
  if(page==='registry')await mountDirectory($('#directory'),{api,esc,busy,toast,state,show,modal,freshProof,download})
  if(page==='readiness')await showReadiness($('#checks'))
@@ -378,7 +407,26 @@ document.addEventListener('click',async e=>{
  if(!e.target.closest('aside')||e.target.closest('nav a'))$('aside')?.classList.remove('open')
  if(!a||a==='export')return
  if(a==='close')return modal.close()
+ if(a==='copyOtp'){
+   const seed=$('#enable .key')?.textContent
+   if(!seed)return
+   const uri='otpauth://totp/ANF:'+encodeURIComponent(location.hostname)+'?secret='+seed+'&issuer=ANF&algorithm=SHA1&digits=6&period=30'
+   try{await navigator.clipboard.writeText(uri);b.textContent='Copied · paste into One-Time Password'}
+   catch{b.textContent='Copy the setup key above manually'}
+   return
+ }
  if(a==='copy'){try{await navigator.clipboard.writeText($('.key').textContent);b.textContent='Copied'}catch{b.textContent='Select the key above to copy'}return}
+ if(a==='checkUpdates')return busy(b,async()=>{await api('checkupdates');await render()})
+ if(a==='paired'){
+   const u=state.release.updates,d=state.deployment
+   if(!d?.matching||d.active)return
+   if(!state.security.mfa)return show('Set up MFA first','<p>Enable your authenticator under Owner security.</p>')
+   const target=id==='rollback'?d.previous.version+' · '+d.previous.commit.slice(0,8):u.latest
+   return show(id==='rollback'?'Roll back both services':'Update both services',
+    '<form id="paired" class="stack" data-mode="'+id+'"><p>Coolify will redeploy the console and gateway to v'+esc(target)+
+    '. Expect an interruption. ANF verifies a fresh console backup first. Rolling back code keeps data changes.</p>'+
+    freshProof()+'<label><input type="checkbox" required> I confirm this deployment</label><button class="primary">Deploy with Coolify</button></form>')
+ }
  if(a==='switchRelease'){
    const r=state.release
    if(!r[id]||!r.available)return
@@ -393,9 +441,9 @@ document.addEventListener('click',async e=>{
    return show('Set up MFA first','<p>This change requires a second factor.</p><a class="btn primary" href="#settings">Open Settings</a>')
  }
  if(a==='new')return show('Create agent',`<form id="agent" class="stack"><label>Agent name<input name="name" required maxlength="70" placeholder="e.g. Support assistant"></label><div>${fields([],state.enabled)}</div><label>Key lifetime<select name="days"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label>${state.security.mfa?freshProof():''}<button class="primary">Create key</button></form>`)
- if(['rotate','enroll','disable'].includes(a)){
-   const name={rotate:'Rotate key',enroll:'Set up MFA',disable:'Disable MFA'}[a]
-   return show(name,`<form id="${a}" class="stack"><p>${a==='enroll'?'Confirm your owner key before pairing your device.':'This signs out other sessions.'}</p><label>Current key<input type="password" name="key" autocomplete="current-password" required></label>${state.security.mfa?'<label>Fresh authenticator or recovery code<input name="code" required autocomplete="one-time-code"></label>':''}<button class="primary">${a==='enroll'?'Continue':name}</button></form>`)
+ if(['rotate','enroll','replacefactor','disable'].includes(a)){
+   const name={replacefactor:'Replace authenticator',rotate:'Rotate key',enroll:'Set up MFA',disable:'Disable MFA'}[a]
+   return show(name,`<form id="${a}" class="stack"><p>${a==='disable'?'Anyone with the owner key can sign in until you set up MFA again. This removes all recovery codes and signs out other sessions.':a==='replacefactor'?'Keep your old authenticator until you verify the new one. Confirming the new code signs out other sessions and replaces all recovery codes.':a==='enroll'?'Confirm your owner key before pairing your device.':'This signs out other sessions.'}</p><label>Current key<input type="password" name="key" autocomplete="current-password" required></label>${state.security.mfa?'<label>Fresh authenticator or recovery code<input name="code" required autocomplete="one-time-code"></label>':''}${a==='disable'?'<label><input type="checkbox" required name="confirm" value="yes"> I understand the risk of signing in with only the key</label>':''}<button class="primary">${a==='enroll'?'Continue':name}</button></form>`)
  }
  if(a==='try'){preferred=id;return go('playground')}
  if(a==='example')return busy(b,async()=>{
@@ -432,6 +480,13 @@ document.addEventListener('submit',e=>{
  const f=e.target,data=new FormData(f),o=Object.fromEntries(data),ids=data.getAll('ids')
  busy(f.querySelector('button'),async()=>{
   switch(f.id){
+    case 'paired':{
+      const mode=f.dataset.mode,u=state.release.updates
+      const to=mode==='rollback'?state.deployment.previous.commit:u.latest
+      await api('deployrelease',{...o,mode,from:u.commit,to,confirm:true})
+      f.textContent='Deployment requested. The updater will check both services. Refresh Settings after Coolify finishes.'
+      return
+    }
     case 'release':{
       const mode=f.dataset.mode,to=state.release[mode]
       await api('release',{...o,mode,from:state.release.current,to,confirm:true})
@@ -447,10 +502,11 @@ document.addEventListener('submit',e=>{
     case 'play':
     if(!o.op.startsWith('revel.'))return invoke(o.op,Object.fromEntries([...f.querySelectorAll('[data-arg]')].map(x=>[x.dataset.arg,x.value])))
     draftQuery=o.op==='revel.listEvents'?o.query:'*';return invoke(o.op,o.op==='revel.listEvents'?{query:o.query}:{eventId:o.query})
+    case 'replacefactor':
     case 'enroll':{
-      const {seed}=await api('enroll',o)
+      const {seed}=await api(f.id,o)
       modal.close()
-      show('Pair your authenticator',`<form id="enable" class="stack"><p>In your authenticator, choose manual setup. Use the account name ANF, a time-based code, SHA-1, 6 digits and 30 seconds. Enter this private setup key within 10 minutes.</p><code class="key">${esc(seed)}</code><label>Six-digit code<input name="code" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="one-time-code"></label><button class="primary">Enable MFA</button></form>`)
+      show('Pair your authenticator',`<form id="enable" class="stack"><p>In your authenticator, choose manual setup. Use the account name ANF, a time-based code, SHA-1, 6 digits and 30 seconds. Use this private setup key within 10 minutes.</p><code class="key">${esc(seed)}</code><button type="button" data-action="copyOtp">Copy setup URL for 1Password</button><small>Paste into one One-Time Password field. Keep this URL private.</small><label>Six-digit code<input name="code" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="one-time-code"></label><button class="primary">${f.id==='replacefactor'?'Confirm replacement':'Enable MFA'}</button></form>`)
       return
     }
     case 'enable':{
@@ -459,7 +515,7 @@ document.addEventListener('submit',e=>{
       show('Save your recovery codes',`<p>Two-step verification is on. Save these eight single-use codes privately. Each requires your owner key. This is the only time they are shown.</p><pre class="recovery">${recovery.map(esc).join('\n')}</pre><button data-action="close" class="primary">I saved the codes</button>`)
       return render()
     }
-    case 'disable':await api('disable',o);modal.close();toast('Two-step verification disabled');return render()
+    case 'disable':await api('disable',{...o,confirm:o.confirm==='yes'});modal.close();toast('Two-step verification disabled');return render()
     case 'permission':await api('request',{enabled:ids});return go('approvals')
     case 'theme':await api('theme',o);state.theme=o;toast('Match card saved');return
     case 'publishProof':{

@@ -27,10 +27,11 @@ function seed(s){
   const bits=s.split('').map(c=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5,'0')).join('')
   return Buffer.from(bits.match(/.{8}/g).map(v=>parseInt(v,2)))
 }
-async function start(t,settings,protectedOwner=false){
+async function start(t,settings,protectedOwner=false,extra={}){
   const dir=mkdtempSync(tmpdir()+'/anf-linked-'),key=randomBytes(32).toString('hex')
   const owner=createHash('sha256').update(key).digest('hex')
-  const c=consoleApp({dir,owner,syncEnv:settings,origin,protectedOwner})
+  if(extra.ops)consoleApp({dir,owner,origin,protectedOwner}).close()
+  const c=consoleApp({dir,owner,syncEnv:settings,origin,protectedOwner,...extra})
   t.after(async()=>{await c.sync.close();c.close();rmSync(dir,{recursive:true,force:true})})
   await c.sync.start()
   const host=await listen(t,c.app)
@@ -156,4 +157,39 @@ test('withdrawal during edits, recovery from rejected edits and publisher fencin
   await assert.rejects(original.change(()=>{ran=true}),/ownership/)
   assert.equal(ran,false)
   assert.equal((await call('unknown')).status,401)
+})
+test('paired deployment requires fresh MFA and a new verified backup, sends no owner proof',{skip:!url},async t=>{
+  const folder=mkdtempSync(tmpdir()+'/anf-upgrade-')
+  t.after(()=>rmSync(folder,{recursive:true,force:true}))
+  const from='a'.repeat(40),token=randomBytes(32).toString('hex')
+  const updateEnv={SOURCE_COMMIT:from,ANF_UPDATER_KEY:token,ANF_UPDATER_ORIGIN:'https://updater.example.org'}
+  const requests=[]
+  const updateTransport=async(url,init)=>{
+    requests.push(url)
+    if(url.startsWith('https://api.github.com/')){
+      assert.equal(init.headers,undefined)
+      return Response.json([{tag_name:'v1.0.0',published_at:'2026-01-01'}])
+    }
+    assert.equal(url,updateEnv.ANF_UPDATER_ORIGIN+'/deploy')
+    assert.equal(init.headers.authorization,'Bearer '+token)
+    assert.deepEqual(Object.keys(JSON.parse(init.body)).sort(),['from','mode','to','version'])
+    return Response.json({accepted:true})
+  }
+  const {c,post,key}=await start(t,env(),true,{updateEnv,updateTransport,ops:{folder,key:folder+'/backup.key'}})
+  await c.maintain()
+  const state=await post('state')
+  assert.equal(state.release.updates.newer,true)
+  assert.ok(!JSON.stringify(state).includes(token))
+  await post('checkupdates')
+  const request={from,to:'1.0.0',mode:'update',confirm:true,key}
+  await post('deployrelease',request,400)
+  const {seed:s}=await post('enroll',{key})
+  const {recovery}=await post('enable',{code:totp(seed(s),Math.floor(Date.now()/30000))})
+  await post('deployrelease',{...request,code:'bad'},400)
+  await post('deployrelease',{...request,to:'2.0.0',code:recovery[0]},400)
+  assert.equal(requests.length,1)
+  await post('deployrelease',{...request,code:recovery[0]})
+  assert.ok((await post('state')).security.backup.at>state.security.backup.at)
+  await post('deployrelease',{...request,code:recovery[0]},400)
+  assert.equal(requests.length,2)
 })

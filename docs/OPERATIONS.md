@@ -7,10 +7,16 @@ The console and its embedded agent API run on one Coolify server with local SQLi
 1. Sign in to [Settings](https://console.anf.eh4.me/#settings) with your current key. If you still use the bootstrap key, rotate it and store its replacement in your password manager.
 2. Choose **Set up MFA**. Confirm your key and add the setup secret to a trusted authenticator using manual, time-based setup. Use SHA-1, six digits and a 30-second period. The pending setup expires after ten minutes.
 3. Enter the current code and save all eight single-use recovery codes securely. The setup and recovery values are never sent to an external QR service. Enrollment is effective only after successful verification.
-4. Check sign-in using a second session with a fresh code. Previously accepted codes are consumed. A recovery code also requires the current owner key. **Settings → Sign out other sessions** closes all other sessions. If a phone is lost, use a recovery code to sign in. The managed console prevents disabling MFA. Recover the authenticator from its protected backup or use verified offline recovery and enroll again. Keep the server clock synchronized.
+4. Check sign-in using a second session with a fresh code. Previously accepted codes are consumed. A recovery code also requires the current owner key. **Settings → Sign out other sessions** closes all other sessions. If a phone is lost, use a recovery code to sign in. If both the authenticator and recovery codes are lost, use verified offline recovery. Keep the server clock synchronized.
 5. On suspected exposure, rotate the owner key, revoke affected agents and review the audit log. Rotation closes all sessions and issues a new session to the requesting browser. Enrollment and disabling the authenticator likewise invalidate previous sessions. Sessions expire after 30 idle minutes or eight hours. Up to eight sessions are retained.
 
 The single staging owner must enroll personally. The managed server requires MFA and fresh proof for publishing reads, creating agent keys, adding trusted API origins, connecting external workflows and configuring an issuer. Revocation and unpublishing remain available. Pausing Revel and removing published scopes clear the affected agent grants. Re-enabling those operations requires new grants. The service cannot enforce organization-wide MFA or separation of duties. The encrypted authenticator seed is protected by the random owner credential. Do not replace this key with a human-chosen password.
+
+### Pair or replace an authenticator
+
+In **Settings → Owner security**, use **Copy setup URL for 1Password** during pairing. Edit your login item, add a **One-Time Password** field and paste the entire private URL there. Keep the website and password fields unchanged. Confirm a new six-digit code in ANF, save the eight recovery codes separately and clear the clipboard.
+
+**Replace authenticator** keeps the old factor active until the new one is verified. **Disable MFA** requires the owner key, a fresh authenticator or recovery code and explicit confirmation on hosted installations. It removes all old recovery codes and closes other sessions. Anyone with the key can sign in while MFA is disabled. Select **Set up MFA** again immediately. Managed publishing, new agent grants and paired updates require MFA. Existing agent keys stay active.
 
 ## Readiness and failure response
 
@@ -55,6 +61,8 @@ node console/recovery.mjs /private/anf-<timestamp>.enc /secure/backup.key /priva
 The command verifies authenticity and SQLite integrity, resets owner access to the supplied digest, removes old MFA and sessions, revokes agents, unpublishes connectors and Revel grants, and expires pending approvals. Drafts, audit records and presentation settings remain available. A new quota database is created when the recovered service starts. Keep the recovered service private. Use the same new digest for the new deployment bootstrap. Re-enroll the owner, review recent revocations and published plans against the audit history, reconnect the verified upstream, explicitly approve each read and issue fresh keys before returning traffic. Check a synthetic search, a denied operation and revocation.
 
 ## Release and rollback
+
+For synced deployments, follow the [Coolify updater guide](UPDATES.md).
 
 The deployment workflow gates Coolify access on the SDK checks, security and restoration tests, runtime dependency audit, local Docker restart and Chrome workflows. The build creates a CycloneDX runtime inventory. The base image is pinned by digest. The container root is read-only. Startup installs locked dependencies using a persistent cache and no lifecycle scripts, then serves as uid 1000. This still requires registry access on a cold start. A fully prebuilt image is a remaining release improvement.
 

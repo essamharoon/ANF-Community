@@ -18,6 +18,10 @@ flowchart LR
 
 **New Coolify installation?** Use the default Docker Compose file and confirm the HTTPS domain. No manual environment variables are required. After deployment, open **Environment Variables**, find `SERVICE_PASSWORD_64_ANFCONSOLE` and click **Copy value**. Paste it into **Console access key**. If unavailable, run `anf-key` in **Terminal → console** before first sign-in. Rotate the initial key in ANF **Settings** and save the replacement privately. [Existing manual installation? Keep your original credentials and volumes.](docs/COOLIFY.md#existing-installations)
 
+## Updates and rollback
+
+Open **Settings → Updates** to see the installed version, release channel and latest GitHub release. ANF checks daily by default. Owners can [configure Coolify to update the console and gateway together](docs/UPDATES.md) with MFA, a fresh console backup, health checks and rollback.
+
 ## Configure once and scale the agent gateway
 
 **Publish a read or revoke an agent key in the console once.** With [combined Compose](docker-compose.synced.yaml), every stateless gateway worker checks the latest published revision in PostgreSQL. New workers pick it up automatically. The console keeps its private workspace in SQLite.

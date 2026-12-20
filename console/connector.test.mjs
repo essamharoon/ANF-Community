@@ -146,3 +146,17 @@ async function exercise(real){
 }
 test('Owner publication, scoped invocation, restart, review rejection, replacement, unpublish and policy pinning',()=>exercise(false))
 test('Public sample through an isolated console and a scoped agent',{skip:process.env.CHECK_SAMPLE!=='1'},()=>exercise(true))
+
+test('sibling API needs explicit review and cannot point back to either ANF service',async()=>{
+  const {destinationPolicy}=await import('./resilience.mjs')
+  const state=new Map()
+  const reserved=['https://anf2.eh4.me','https://gw.eh4.me']
+  const policy=destinationPolicy(undefined,{protectedOwner:true,read:k=>state.get(k)??null,
+    save:(k,v)=>state.set(k,v),log:()=>{},initial:[],reserved})
+  for(const origin of reserved)assert.throws(()=>policy.change({origin,allow:true}))
+  const origin='https://revel-api.eh4.me'
+  assert.equal(policy.allows(origin),false)
+  policy.change({origin,allow:true})
+  assert.equal(policy.allows(origin+'/api/events/'),true)
+  assert.equal(policy.allows('https://other.eh4.me'),false)
+})

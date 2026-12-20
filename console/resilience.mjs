@@ -26,7 +26,7 @@ export function resilience({db,ops,read,save,chain,log}){
     try{chain.inspect();checked=Date.now();auditOK=true}
     catch{auditOK=false;throw Error('Signed audit validation failed')}
   }
-  async function cycle(force){
+  async function cycle(force,fresh=false){
     try{
       if(force||!auditOK||!checked||Date.now()-checked>=15*minute)inspect()
       if(!ops){incident='';return}
@@ -40,7 +40,7 @@ export function resilience({db,ops,read,save,chain,log}){
           signature=before
           verified=Date.now()
         }
-        if(Date.now()-last.at<24*60*minute){
+        if(!fresh&&Date.now()-last.at<24*60*minute){
           if(incident)log('System','Snapshot verification restored')
           incident=''
           return
@@ -71,14 +71,22 @@ export function resilience({db,ops,read,save,chain,log}){
     return job
   }
   const ready=()=>auditOK&&!incident&&(!ops||!!current())
-  return {current,maintain,ready,inspect,settle:()=>job,
+  async function backup(){
+    while(job)await job
+    job=cycle(true,true).finally(()=>{job=undefined})
+    await job
+    if(!current())throw Error('Backup unavailable')
+  }
+  return {current,backup,maintain,ready,inspect,settle:()=>job,
     status:()=>({auditOK,checked,incident,copying:!!job,backup:current(),configured:!!ops})}
 }
 
 // Administrative deployment configuration. A blank list permits no external apps.
-export function destinationPolicy(config,{protectedOwner,read,save,log,initial}){
+export function destinationPolicy(config,{protectedOwner,read,save,log,initial,reserved=[]}){
+  const self=new Set(reserved.map(value=>new URL(value).hostname))
   const exact=raw=>{
     const value=baseURL(raw.trim())
+    check(!self.has(new URL(value).hostname),'Choose a separate API host from this console and gateway.')
     check(new URL(value).origin===value,'Require exact HTTPS origins')
     return value
   }
@@ -91,7 +99,7 @@ export function destinationPolicy(config,{protectedOwner,read,save,log,initial})
   }
   const list=()=>fixed??(managed?read('approvedOrigins',[]):[])
   const restricted=!!fixed||managed
-  const allows=value=>!restricted||list().includes(new URL(value).origin)
+  const allows=value=>!self.has(new URL(value).hostname)&&(!restricted||list().includes(new URL(value).origin))
   const requireOrigin=value=>check(allows(value),'Approve the exact HTTPS origin under Security or check the deployment allowlist.')
   function change({origin,allow}){
     check(managed&&typeof origin==='string'&&typeof allow==='boolean')
