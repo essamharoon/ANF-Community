@@ -90,9 +90,10 @@ function discoverySummary(d){
  if(!d?.source||state.published.some(a=>a.id===d.id))return ''
  return `<div class="panel pad stack tight"><div class="apart"><h2>${esc(d.title)}</h2>${badge('Private draft')}</div>
  <code>Specification · ${esc(d.source)}</code>
- <code>API base · ${esc(d.base||'Check the documentation and enter the HTTPS base URL below')}</code><b>${d.count} operations · ${d.eligible} public GET candidates · ${d.workflowCount} workflow candidates</b>
+ <code>API base · ${esc(d.base||'Check the documentation and enter the HTTPS base URL below')}</code><b>${d.count} operations · ${d.eligible} public GET candidates · ${d.reviewCount??0} anonymous reviews · ${d.workflowCount} workflow candidates</b>
+ ${d.reviewCount===undefined?'<div class="tip">Older draft. Run Discover API again to create a new draft with anonymous review and parameter selection.</div>':''}
  <small>Counts can overlap. Check the API host and security requirements below. Use Workflows for authenticated operations.</small>
- ${state.security.protectedOwner?'<small>Before publication, approve the API origin under <a class="link" href="#security">Modules → Security</a>. Use the exact HTTPS origin without a path.</small>':''}</div>`
+ ${state.security.protectedOwner?'<small>Before testing or publication, approve the API origin under <a class="link" href="#security">Modules → Security</a>. Use the exact HTTPS origin without a path.</small>':''}</div>`
 }
 function overview(){
   const s=state.settings
@@ -141,13 +142,29 @@ async function showSpec(){
   configure(studio,state.drafts.find(a=>a.id===id),current,rows,(btn,body)=>busy(btn,async()=>{
     await api('propose',body)
     await go('approvals')
-  }))
+  }),body=>api('testapi',body))
  }
  const data=rows.map(x=>({...x,binding:x.method==='GET'?state.routes.find(r=>r.path===x.path&&(r.app||'revel')===id)?.id||null:null}))
  const fill=()=>{
   const q=$('#filter').value.trim().toLowerCase()
   const found=data.filter(r=>[r.method,r.path,r.title].join(' ').toLowerCase().includes(q))
-  $('#ops').innerHTML=`<div class="item sub">${found.length} of ${data.length} operations · Only reviewed bindings can be published.</div>`+found.map(r=>`<div class="item">${badge(r.method)}${info(r.title,r.path)}${r.binding?link('capabilities',r.binding,'','link'):badge(r.args?'Available':r.flow?'Workflows':r.blocked||'Disabled')}</div>`).join('')
+  const advice={
+    'Only GET is supported':'Choose a read-only GET. Use Workflows for supported writes.',
+    'Requires security review':'Check authentication with the provider. Rediscover older drafts to check for anonymous review.',
+    'Custom route or request':'Use a current inline GET without a body, callbacks or server overrides.',
+    'Unsupported path':'Use fixed path segments and named placeholders such as {id}.',
+    'Check path fields':'Declare each path placeholder as a required scalar parameter.'
+  }
+  $('#ops').innerHTML=`<div class="item sub">${found.length} of ${data.length} operations · Only reviewed bindings can be published.</div>`+found.map((r,i)=>{
+    const detail=r.review||r.reason||advice[r.blocked]||(r.blocked?'Check the parameter definitions and rediscover the updated API.':'')
+    const action=r.binding?link('capabilities',r.binding,'','link'):r.args&&id!=='revel'?
+      `<button type="button" data-map="${i}">${r.review?'Review anonymous read':'Add operation'}</button>`:badge(r.flow?'Workflows':r.blocked||'Disabled')
+    return `<div class="item">${badge(r.method)}${info(r.title,r.path+(detail?' · '+detail:'')+(r.flow?' · Available in Workflows':''))}${action}</div>`
+  }).join('')
+  $('#ops').onclick=event=>{
+    const button=event.target.closest('[data-map]')
+    if(button)$('#studio').mapRead(found[button.dataset.map])
+  }
  }
  $('#filter').oninput=fill
  $('[data-action=export]').onclick=()=>download('anf-review.json',data)

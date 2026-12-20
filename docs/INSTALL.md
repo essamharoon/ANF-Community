@@ -67,7 +67,9 @@ You should see **Start with your website** and zero published reads. If you see 
 
 To connect your own website, enter its URL and choose **Discover API**. Check the private draft under **API importer**. If discovery fails, paste the direct specification URL or choose **Upload OpenAPI JSON instead**. [See how ANF finds an API and what it checks](API-DISCOVERY.md). You can skip discovery for the offline simulation below.
 
-Already see **Private draft**? [Approve the API origin and find your first read](API-DISCOVERY.md#from-first-sign-in-to-an-approved-api-origin). You can continue with the saved draft without repeating discovery.
+Already see **Private draft**? [Approve the API origin and find your first read](API-DISCOVERY.md#from-first-sign-in-to-an-approved-api-origin). For drafts made before anonymous review was added, run **Discover API** again. This creates a new private draft and preserves the previous one.
+
+**Test before publishing.** Under **Review all operations**, choose **Add operation** or **Review anonymous read**. Verify permitted use, select up to 12 inputs and specify the collection path and public output fields. Enter sample values and click **Test API** after confirming the GET is safe. Anonymous review requires a successful test in the same session within 15 minutes of requesting publication. [Follow the example and troubleshoot blocked reads](API-DISCOVERY.md#test-a-read-before-publication).
 
 **Stop and restart.** Press Ctrl+C in the terminal, then run `npm run community` from the same checkout. Use the same owner key, or its replacement if you rotated it. ANF retains the database and an initial key digest under `~/.anf/community`. On Windows this is under your user profile. Keep the entire directory private and outside Git. The launcher cannot display the key again.
 

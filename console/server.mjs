@@ -15,7 +15,7 @@ import {existsSync,statfsSync,rmSync} from 'node:fs'
 import {policyDigest} from '../src/core.ts'
 import {modelToolCatalog,modelFormats} from '../src/model-tools.ts'
 import {validateDesign} from './public/views.js'
-import {inventory,prepareDraft,proposal,routesFor,compile,publicJSON} from './connectors.mjs'
+import {inventory,prepareDraft,proposal,target,projectResult,routesFor,compile,publicJSON} from './connectors.mjs'
 import express from 'express'
 import {randomBytes,randomUUID,createHash,timingSafeEqual} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
@@ -325,7 +325,47 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
     }
     return apps
   }
-  action('propose',body=>{
+  // Keep only short-lived fingerprints. Test inputs and responses stay out of storage.
+  const tested=new Map()
+  const testKey=(sid,app,op)=>createHash('sha256').update(JSON.stringify([sid,app.id,app.service,app.base,op])).digest('hex')
+  let previewBusy=false
+  action('testapi',async(body,res)=>{
+    gate()
+    ok(!previewBusy,'Wait for the current API test to finish.')
+    ok(body.confirm===true&&body.ops?.length===1,'Review one public read before testing.')
+    const draft=read('drafts',[]).find(d=>d.id===body.id)
+    const app=proposal(draft,body,live.apps.find(a=>a.id===body.id))
+    const [op]=app.ops,input=body.input
+    destinations.requireOrigin(app.base)
+    ok(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===op.args.length&&
+      op.args.every(a=>Object.hasOwn(input,a.name)),'Provide only the selected inputs.')
+    let url
+    try{url=target(app,op,input);records.guard(input,'Owner','test inputs')}
+    catch{ok(false,'Check each sample value against its type. Use short public values without URLs or sensitive content.')}
+    ok(moduleQuota.take({tenantId:'console',agentId:'API test',userId:'Owner'},'read'),'API test limit reached. Wait a minute.')
+    previewBusy=true
+    const key=testKey(res.locals.sid,app,op)
+    tested.delete(key)
+    try{
+      let data,result
+      try{data=await safeReader(url)}
+      catch(error){
+        if(error.safe)throw error
+        ok(false,'Anonymous GET failed. Check access, connectivity and a JSON response under 512 KiB. Use Workflows if credentials are required.')
+      }
+      ok(auth.active(res.locals.sid),'Sign in again')
+      try{result=projectResult(data,op);records.guard(result.rows,'Owner','test output')}
+      catch{ok(false,'Check the collection path and select public scalar fields. Empty objects, nested values and unsafe content cannot be displayed.')}
+      ok(result.rows.length,'No results. Try a different sample or filter before requesting publication.')
+      if(op.anonymous){
+        if(tested.size>=128)tested.delete(tested.keys().next().value)
+        tested.set(key,Date.now()+15*60_000)
+      }
+      log('Owner','Tested anonymous GET','success',draft.id)
+      return {...result,rows:result.rows.slice(0,3),truncated:false}
+    }finally{previewBusy=false}
+  })
+  action('propose',(body,res)=>{
     const list=read('requests',[])
     ok(!list.some(r=>r.status==='Pending'),'Finish the pending review first')
     const d=read('drafts',[]).find(a=>a.id===body.id)
@@ -333,6 +373,8 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
     const previous=live.apps.find(a=>a.id===d.id)
     const next=proposal(d,body,previous)
     if(next)destinations.requireOrigin(next.base)
+    for(const op of next?.ops||[])if(op.anonymous)
+      ok(tested.get(testKey(res.locals.sid,next,op))>Date.now(),'Run Test API on this exact anonymous mapping in the last 15 minutes.')
     ok(JSON.stringify(next)!==JSON.stringify(previous),'No mapping changes')
     const apps=replaceApp(d.id,next)
     const r={id:randomUUID(),connector:d.id,title:d.title,previous:previous||null,next,

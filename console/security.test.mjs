@@ -352,3 +352,50 @@ test('hosted owner can confirm disable, sign in and enable MFA again with a new 
     await p('login',{key,code:old.recovery[1]},401)
   }finally{await a.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+test('Anonymous review binds a credential-free projection to the session, draft, base and selected scalar inputs',async()=>{
+  const dir=tmp(),key='fixture',base='https://catalog.example.org',calls=[]
+  const a=await start(dir,key,{allowedOrigins:base,reader:async url=>{
+    calls.push(url.href)
+    return {items:[1,2,3,4].map(id=>({id,title:'Item',internal:'hidden'}))}
+  }})
+  try{
+    const post=a.post
+    await post('login',{key})
+    const parameters=Array.from({length:20},(_,i)=>({name:'filter'+i,in:'query',required:i===0,
+      schema:{anyOf:[{type:'integer'},{type:'null'}]}}))
+    parameters.push({name:'tags',in:'query',schema:{type:'array'}})
+    const spec={openapi:'3.1.0',components:{securitySchemes:{OptionalBearer:{type:'http',scheme:'bearer'}}},
+      security:[{OptionalBearer:[]}],paths:{
+        '/list':{get:{parameters}},'/alternative':{get:{security:[{}, {OAuth:['read']}]}},
+        '/restricted':{get:{security:[{Bearer:[]}]}},'/complex':{get:{parameters:[{...parameters.at(-1),required:true}]}},
+        '/many':{get:{parameters:parameters.slice(0,13).map(p=>({...p,required:true}))}}}}
+    const {id}=await post('import',{spec})
+    const [list,alt,restricted,complex,many]=await post('spec',{id})
+    assert.equal(list.args.length,20)
+    assert.deepEqual(list.omitted,['tags'])
+    assert.ok(list.review&&alt.review&&restricted.blocked&&complex.blocked&&many.blocked)
+    const op={name:'list',label:'Browse',path:'/list',optional:['filter17'],root:'items',columns:['title'],color:'#008855',layout:'cards',anonymous:true}
+    const body={id,service:'catalog',base,confirm:true,ops:[op],input:{filter0:'1',filter17:'22'}}
+    for(const patch of [{anonymous:false},{path:'/restricted'},{optional:['tags']},{optional:parameters.slice(1,13).map(p=>p.name)}])
+      await post('testapi',{...body,ops:[{...op,...patch}]},400)
+    for(const patch of [{base:'https://other.example.org'},{confirm:false},{input:{...body.input,extra:'1'}},{input:{filter17:'22'}}])
+      await post('testapi',{...body,...patch},400)
+    await post('propose',body,400)
+    assert.equal(calls.length,0)
+    const preview=await post('testapi',body)
+    assert.deepEqual(preview.rows,Array(3).fill({title:'Item'}))
+    assert.deepEqual(calls,[base+'/list?filter0=1&filter17=22'])
+    assert.deepEqual((await post('state')).requests,[])
+    await post('propose',{...body,ops:[{...op,columns:['id']}]},400)
+    await post('propose',{...body,base:base+'/v2'},400)
+    await post('login',{key})
+    await post('propose',body,400)
+    await post('testapi',body)
+    await post('propose',body)
+    const [request]=(await post('state')).requests
+    assert.equal(request.next.ops[0].anonymous,true)
+    assert.equal(request.status,'Pending')
+    assert.ok(!JSON.stringify(request).includes('hidden'))
+  }finally{await a.close();rmSync(dir,{recursive:true,force:true})}
+})

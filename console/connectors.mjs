@@ -55,12 +55,32 @@ export async function sendJSON(url,{headers={},method='GET',body,active=()=>true
     res.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString()))}catch(e){reject(e)}})
   })
 }
-export function describe(spec,row){
+// An empty OpenAPI alternative permits anonymous access. A provider naming
+// convention can only offer a review, never authorize an anonymous read.
+function reviewHint(spec,auth){
+  if(!Array.isArray(auth)||!auth.every(x=>x&&typeof x==='object'&&!Array.isArray(x)))return
+  if(auth.some(x=>!Object.keys(x).length))return 'OpenAPI lists an anonymous alternative.'
+  if(auth.length!==1||Object.keys(auth[0]).length!==1)return
+  const [key]=Object.keys(auth[0]),scheme=spec.components?.securitySchemes?.[key]
+  if(identifier(key)&&/^optional[-_]?(auth(entication)?|bearer(token)?)$/i.test(key)&&
+    Array.isArray(auth[0][key])&&!auth[0][key].length&&scheme?.type==='http'&&scheme.scheme?.toLowerCase()==='bearer')
+    return 'The API declares bearer authentication ('+key+'). Its name suggests optional access. Verify anonymous use with the provider.'
+}
+function scalar(schema){
+  const choices=schema?.anyOf??schema?.oneOf
+  const types=Array.isArray(choices)?choices.map(x=>x?.type):schema?.type
+  return Array.isArray(types)&&types.length===2&&types.includes('null')?types.find(t=>t!=='null'):schema?.type
+}
+export function describe(spec,row,studio=false){
   const path=row.path,g=spec.paths[path],op=g.get
   if(row.method!=='GET')return {blocked:'Only GET is supported'}
   const auth=Object.hasOwn(op,'security')?op.security:spec.security
-  if(auth!==undefined&&(!Array.isArray(auth)||auth.length))return {blocked:'Requires security review'}
-  if(g.$ref||op.$ref||op.requestBody||op.callbacks||op.servers||g.servers||op.deprecated)return {blocked:'Custom route or request'}
+  const review=studio&&reviewHint(spec,auth)
+  if(!review&&auth!==undefined&&(!Array.isArray(auth)||auth.length))return {blocked:'Requires security review',reason:'Authentication is declared. Use Workflows if available or ask the provider for a documented public read.'}
+  const reason=g.$ref||op.$ref?'Resolve the route reference into an inline operation.':
+    op.requestBody?'Use a GET without a request body.':op.callbacks?'Choose a read without callbacks.':
+    op.servers||g.servers?'Use a route that inherits the approved base URL.':op.deprecated?'Choose the current replacement for this deprecated operation.':''
+  if(reason)return {blocked:'Custom route or request',reason}
   const parts=path==='/'?[]:path.slice(1).replace(/\/$/,'').split('/')
   const params=[]
   for(const s of parts){
@@ -68,18 +88,31 @@ export function describe(spec,row){
     if(!s.startsWith('{')||!s.endsWith('}')||!identifier(s.slice(1,-1)))return {blocked:'Unsupported path'}
     params.push(s.slice(1,-1))
   }
-  const args=[]
+  const args=[],omitted=[],names=new Set()
   for(const list of [g.parameters,op.parameters]){
     if(list===undefined)continue
-    if(!Array.isArray(list)||list.length>12)return {blocked:'Check parameters'}
+    if(!Array.isArray(list)||list.length>(studio?100:12))return {blocked:'Check parameters',reason:'Provide a parameter list with at most 100 entries per level.'}
     for(const p of list){
-      if(!identifier(p?.name)||sensitive.test(p.name)||/^(url|uri|redirect|callback|destination|proxy|endpoint|host|target)$/i.test(p.name)||!['query','path'].includes(p.in)||p.$ref||p.content||
-          args.some(a=>a.name===p.name)||!['string','integer','boolean','number'].includes(p.schema?.type)||
-          (p.in==='path'&&(!params.includes(p.name)||p.required!==true)))return {blocked:'Unsupported parameters'}
-      args.push({name:p.name,in:p.in,type:p.schema.type,required:p.required===true})
+      const invalid=p?.$ref?'Resolve the parameter reference inline.':
+        !identifier(p?.name)?'Use simple named parameters starting with a letter.':
+        names.has(p.name)?'Give the duplicate parameter '+p.name+' a unique name.':
+        !['query','path'].includes(p.in)?'Use a query or path input for '+p.name+'. Use Workflows for supported credentials.':
+        p.required!==undefined&&typeof p.required!=='boolean'?'Set required to true or false for '+p.name+'.':
+        p.in==='path'&&(!params.includes(p.name)||p.required!==true)?'Mark '+p.name+' as required and match its path placeholder.':''
+      if(invalid)return {blocked:'Unsupported parameters',reason:invalid}
+      names.add(p.name)
+      const type=studio?scalar(p.schema):p.schema?.type
+      if(sensitive.test(p.name)||/^(url|uri|redirect|callback|destination|proxy|endpoint|host|target)$/i.test(p.name)||p.content||
+          !['string','integer','boolean','number'].includes(type)){
+        if(studio&&p.in==='query'&&!p.required){omitted.push(p.name);continue}
+        return {blocked:'Unsupported parameters',reason:'Parameter '+p.name+' requires a public scalar value. Remove sensitive, routing or complex inputs from the public API.'}
+      }
+      args.push({name:p.name,in:p.in,type,required:p.required===true})
     }
   }
-  if(params.some(k=>!args.some(a=>a.name===k&&a.in==='path'))||args.length>12)return {blocked:'Check path fields'}
+  const missing=params.find(k=>!args.some(a=>a.name===k&&a.in==='path'))
+  if(missing)return {blocked:'Check path fields',reason:'Declare a required path parameter for '+missing+'.'}
+  if((studio?args.filter(a=>a.required):args).length>12)return {blocked:'Too many required inputs',reason:'Provide a read with at most 12 required inputs.'}
   const schema=op.responses?.['200']?.content?.['application/json']?.schema
   const resolve=obj=>{
     const ref=obj?.$ref
@@ -98,13 +131,14 @@ export function describe(spec,row){
       if(identifier(key)&&!sensitive.test(key)&&['string','integer','boolean','number'].includes(resolve(props[key])?.type))suggestions.push(key)
     }
   }
-  return {args,suggestions}
+  return {args,suggestions,...(review?{review}:{}),...(omitted.length?{omitted}:{})}
 }
 export function prepareDraft(spec,data){
-  data.rows=data.rows.map(r=>({...r,...describe(spec,r)}))
+  data.rows=data.rows.map(r=>({...r,...describe(spec,r,true)}))
   try{data.base=baseURL(spec.servers?.[0]?.url)}catch{data.base=''}
   check(Buffer.byteLength(JSON.stringify(data))<3500000,'Operation inventory too large')
-  data.eligible=data.rows.filter(r=>r.args).length
+  data.eligible=data.rows.filter(r=>r.args&&!r.review).length
+  data.reviewCount=data.rows.filter(r=>r.review).length
 }
 export function proposal(draft,{base,service,ops},previous){
   check(draft&&Array.isArray(ops)&&ops.length<=12,'Choose up to 12 operations')
@@ -121,8 +155,13 @@ export function proposal(draft,{base,service,ops},previous){
     check(v.root===''||field(v.root)&&!sensitive.test(v.root),'Use a dotted property for the result collection or leave it blank')
     check(Array.isArray(v.columns)&&v.columns.length&&v.columns.length<=8&&v.columns.every(k=>field(k)&&!sensitive.test(k))&&new Set(v.columns).size===v.columns.length,'Choose 1–8 unique public fields, such as name and city.name')
     check(['cards','table'].includes(v.layout)&&typeof v.color==='string'&&/^#[0-9a-f]{6}$/i.test(v.color),'Choose a layout and color')
-    const args=r.args.filter(a=>a.required||Array.isArray(v.optional)&&v.optional.includes(a.name))
-    return {path:r.path,name:v.name,label:v.label.trim(),args,root:v.root,columns:v.columns,layout:v.layout,color:v.color}
+    check(!r.review||v.anonymous===true,'Confirm that anonymous access is permitted for this read.')
+    const selected=v.optional===undefined?[]:v.optional
+    check(Array.isArray(selected)&&selected.length<=12&&new Set(selected).size===selected.length&&
+      selected.every(k=>r.args.some(a=>!a.required&&a.name===k)),'Select up to 12 supported inputs.')
+    const args=r.args.filter(a=>a.required||selected.includes(a.name))
+    check(args.length<=12,'Select at most 12 inputs including required fields.')
+    return {...(r.review?{anonymous:true}:{}),path:r.path,name:v.name,label:v.label.trim(),args,root:v.root,columns:v.columns,layout:v.layout,color:v.color}
   })
   return {id:draft.id,title:draft.title,base:baseURL(base),service,ops:mapped}
 }

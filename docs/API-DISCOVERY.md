@@ -30,7 +30,38 @@ This walkthrough uses a private, read-only ticket search as an example. Follow t
 5. **Approve a missing origin.** Enter the host from **API base** in **API hostname or HTTPS origin** and click **Approve origin**. ANF adds HTTPS to bare hostnames. Leave out paths such as `/api/openapi.json`. Check the full address in **Approve API origin** before entering your console access key and a fresh authenticator or recovery code. Check **I reviewed and approve this exact change** and click **Approve API origin**. Confirm the host appears in the list. Reviewed integrations can now contact that host and may send configured credentials. This step grants no agent access. If origins are fixed, the deployment administrator manages the list.
 6. **Find the intended read.** Return to **API importer**, select the saved application and click **Review all operations**. In **Filter operations**, enter the resource path, such as `/api/events/`. Check the method, path and status. The first dropdown entry, such as `GET /api/version`, is only a default selection. Leave it alone unless it is the read you intend to expose.
 
-At this point the application should still be a **Private draft**. In the example, 581 operations were found, 10 were public GET candidates and 145 were workflow candidates. The counts can overlap. The event listing declared authentication in the specification. If the intended read says **Requires security review** or **Workflows**, verify its access requirements with the provider before proceeding. Do not remove security declarations to make it appear in the public GET list. Keep booking and payment operations out of a read-only test.
+At this point the application should still be a **Private draft**. Keep checkout, invitation and payment operations out of a read-only test.
+
+## Test a read before publication
+
+**Upgrading an existing console?** Preserve the volumes and redeploy. Older drafts contain the previous operation inventory. Run **Discover API** again or reimport the original JSON to create a fresh draft. Keep the old draft until you have checked the new one. A new draft does not replace existing publications or grants.
+
+1. Under **Review all operations**, filter by the path. Use **Add operation** for a public GET or **Review anonymous read** for a candidate with authentication metadata. Check the reason beside the operation. If credentials are required, use [Workflows](WORKFLOWS.md) for supported schemes. Keep the original security declaration intact.
+2. Verify the provider permits anonymous access and the GET has no side effects. For an anonymous review, check the confirmation inside the operation. A successful HTTP response alone cannot establish permission to expose the data.
+3. Choose at most 12 inputs including required fields. Every selected input must be supplied by the agent on every call. Unselected query parameters stay out of the request. The importer checks up to 100 parameters per path and operation list. It supports strings, numbers, integers, booleans and nullable scalar forms. Omitted optional inputs appear below the checklist. Unsupported required inputs block the read.
+4. Enter a **Collection path** for a nested array or leave it blank for a root object or array. In **Visible fields in order**, list one to eight public scalar fields, separated by commas. Use dotted paths for nested fields.
+5. In **Test API**, fill in public sample values for each selected input. Review the destination, confirm the GET is safe and click **Test API**. ANF sends a real credential-free GET to the configured destination. The API provider may log the query. ANF shows at most three projected rows. Check that the fields contain only intended public data. The test creates no agent access or publication.
+6. For an anonymous review, a nonempty successful test is required. Request publication within 15 minutes in the same console session. Retest after changing the mapping or base URL, signing in again, or restarting the console. ANF retains a temporary fingerprint for this check. Sample inputs and responses are excluded from the saved mapping.
+7. When ready, confirm the selected public fields and click **Request publication**. Review the exact destination, inputs, outputs and scope in **Approvals**. Stop at the preview if you only want to test. Publication, agent grants and connecting a client are separate steps.
+
+### Example with Revel
+
+Discover `revel.eh4.me` and keep `https://revel-api.eh4.me` approved. Filter for `/api/events/` and select **Review anonymous read** on **GET List Events**. After confirming permitted use, try these settings.
+
+| Setting | Example |
+| --- | --- |
+| Action ID | `listEvents` |
+| Agent inputs | `search` and `page_size` |
+| Collection path | `results` |
+| Visible fields in order | `name, id, start, venue.name` |
+| Sample search | `AFC` |
+| Sample page_size | `1` |
+
+If the sample returns no results, use a term matching an upcoming event or deselect `search` and retest. An empty list cannot verify the projection. For a field error, check the collection path and choose scalar fields. For a failed GET, verify the approved origin, connectivity, anonymous access and a JSON response within 512 KiB.
+
+### How ANF handles optional authentication
+
+An empty security alternative (`{}` inside the OpenAPI security array) explicitly permits anonymous access. Some providers instead name a single HTTP bearer scheme `OptionalAuth`, `OptionalAuthentication`, `OptionalBearer` or `OptionalBearerToken`. These names are hints for manual review only. ANF requires confirmation and a live test for both cases. Other declared authentication requirements stay blocked in the public mapper. No credential is attached during the test or when the published public read runs.
 
 ## Remove an approval
 
@@ -66,7 +97,7 @@ ANF recognizes links to OpenAPI and Swagger JSON files, metadata tags such as `<
 
 Run `node --test console/discover.test.mjs` with Node.js 24 after `npm ci`. The tests cover unrelated domains, direct URLs, metadata links, redirect policy, address validation, response limits, owner access, draft isolation and the upload fallback.
 
-In a fresh workspace with the optional demonstration adapter disabled, entering `revel.eh4.me` found a public API base in the homepage configuration and loaded its OpenAPI 3.1 JSON description. The observed inventory contained 581 operations, 10 public GET candidates and 145 workflow candidates. These counts can change. The event routes declared security requirements and stayed under review. The live browser check used the test environment's outbound proxy.
+In a fresh workspace with the optional demonstration adapter disabled, entering `revel.eh4.me` found a public API base in the homepage configuration and loaded its OpenAPI 3.1 JSON description. The observed inventory contained 581 operations, 12 public GET candidates, 29 anonymous review candidates and 145 workflow candidates. Counts can overlap and change. In a disposable console, the browser test sent an anonymous event search with the two sample inputs above and reached pending review without approving publication. Live discovery and reads used the test environment's outbound proxy. Run `node --test console/security.test.mjs` to check the review rules with an unrelated catalog fixture.
 
 An additional test simulated direct TCP timeouts and used the test environment's outbound proxy to reach the live website and specification. A separately imported and approved public event-list GET returned ten events. Revocation stopped the next invocation before any outbound call. A separate isolated Docker test used real TCP timeouts and a test TLS service named `coolify-proxy`. It observed one GET and one synthetic POST with the original Host and SNI. No live writes were made.
 
