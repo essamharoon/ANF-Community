@@ -138,6 +138,7 @@ export function community({db,read,save,log,tx,auth,flow,quota,ops,federation,ev
   }
   function install(action){
     action('community',panel)
+    action('checkorigin',body=>destinations.checkOrigin(body))
     action('evidence',()=>evidence.report())
     action('change',async({op,data,id,confirm,key,code},res)=>{
       check(actions.includes(op)&&confirm===true&&data&&typeof data==='object'&&!Array.isArray(data)&&typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id),'Review the action first')
@@ -148,6 +149,8 @@ export function community({db,read,save,log,tx,auth,flow,quota,ops,federation,ev
       grants.set(token,{op,input,data,id,capability,principal,binding,approved:false,sid:res.locals.sid,until:Date.now()+30000})
       try{
         const out=await runtime.invoke({credential:token,approval:token,idempotencyKey:id,capability,input})
+        // Recheck stale approvals without bypassing successful idempotent replays.
+        if(!out.ok&&op==='origin'&&out.error!=='rate_limited')destinations.checkOrigin(data)
         check(out.ok,out.error==='rate_limited'?'Rate limit reached. Wait a minute.':'Check the current state, required values and limits before submitting a new request.')
         return out.result
       }finally{grants.delete(token)}

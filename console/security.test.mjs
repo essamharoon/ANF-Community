@@ -272,13 +272,25 @@ test('MFA-managed outbound approval blocks an existing published connector immed
    const proposal={id,service:'desk',base,confirm:true,ops:[{name:'read',path:'/posts/{id}',root:'',columns:['id'],label:'Read',layout:'cards',color:'#099966'}]}
    await post('propose',proposal,400)
    await grant(base+'/unreviewed',true,recovery[0],400)
-   await grant(base,true,recovery[1])
+   const hostname=new URL(base).hostname
+   const preview=(origin,allow=true,status=200)=>post('checkorigin',{origin,allow},status)
+   for(const invalid of ['http://'+hostname,hostname+'/api',hostname+':443','user@'+hostname,hostname+'?q',hostname+'#fragment','127.0.0.1','https://console.anf.eh4.me']){
+     assert.ok((await preview(invalid,true,400)).error)
+   }
+   assert.deepEqual(await preview(' '+hostname.toUpperCase()+'/ '),{origin:base,allow:true})
+   await post('propose',proposal,400)
+   await grant(hostname,true,recovery[1])
+   assert.match((await preview(base,true,400)).error,/already approved/)
+   assert.deepEqual(await preview(base,false),{origin:base,allow:false})
    await post('propose',proposal)
    const req=(await post('state')).requests[0]
    await post('review',{id:req.id,pin:req.pin,approve:true,key,code:recovery[2]})
    const read=()=>post('run',{capability:'desk.read',input:{id:'1'}})
    assert.ok((await read()).ok)
+   await grant(base,false,'',400)
+   assert.deepEqual((await post('community')).network.origins,[base])
    await grant(base,false,recovery[3])
+   assert.match((await preview(base,false,400)).error,/no longer approved/)
    assert.equal((await read()).ok,false)
    assert.equal(calls,1)
    assert.equal((await post('readiness')).destinationsBlocked,1)

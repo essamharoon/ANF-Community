@@ -101,16 +101,26 @@ export function destinationPolicy(config,{protectedOwner,read,save,log,initial,r
   const restricted=!!fixed||managed
   const allows=value=>!self.has(new URL(value).hostname)&&(!restricted||list().includes(new URL(value).origin))
   const requireOrigin=value=>check(allows(value),'Approve the exact HTTPS origin under Security or check the deployment allowlist.')
-  function change({origin,allow}){
-    check(managed&&typeof origin==='string'&&typeof allow==='boolean')
-    const host=exact(origin),prior=list()
-    check(allow?!prior.includes(host)&&prior.length<80:prior.includes(host))
+  function checkOrigin({origin,allow}={}){
+    check(managed,'Approved origins are controlled by the deployment.')
+    check(typeof origin==='string'&&typeof allow==='boolean')
+    const input=origin.trim().replace(/^https:\/\//i,'')
+    check(/^[a-z0-9.-]+\/?$/i.test(input),'Enter a public API hostname or HTTPS origin without a path, port, credentials, query or fragment.')
+    const host=exact('https://'+input),prior=list()
+    if(allow){
+      check(!prior.includes(host),'This API origin is already approved. You can return to the API importer.')
+      check(prior.length<80,'Remove an approval before adding more than 80 origins.')
+    }else check(prior.includes(host),'This API origin is no longer approved. Refresh the list.')
+    return {origin:host,allow}
+  }
+  function change(data){
+    const {origin:host,allow}=checkOrigin(data),prior=list()
     save('approvedOrigins',allow?[...prior,host]:prior.filter(x=>x!==host))
     log('Owner',allow?'Approved API origin':'Blocked API origin','success',host)
   }
   // Public descriptions can be reviewed before a managed workspace grants API access.
   const canDiscover=url=>!self.has(url.hostname)&&(!fixed||fixed.includes(url.origin))
-  return {allows,canDiscover,requireOrigin,restricted,change,status:()=>({managed,restricted,origins:list()})}
+  return {allows,canDiscover,requireOrigin,restricted,checkOrigin,change,status:()=>({managed,restricted,origins:list()})}
 }
 
 // Aggregate only bounded counters. Never retain request content, IPs, credentials or URLs.

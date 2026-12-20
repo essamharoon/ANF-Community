@@ -29,7 +29,7 @@ function money(n,c){
     return formatter.format(n/10**formatter.resolvedOptions().maximumFractionDigits)
   }catch{return n+' '+c+' minor units'}
 }
-const titleFor={origin:'Change approved API origins',schema:'Create preference',remember:'Grant consent and save',forget:'Delete value and withdraw consent',removeSchema:'Remove field and all its values',rule:'Create rule',bid:'Issue a quote',retire:'Retire rule and withdraw open offers',decline:'Decline offer',accept:'Accept offer and hold sandbox funds',capture:'Capture sandbox hold',refund:'Refund sandbox payment',void:'Void sandbox hold',issuer:'Trust issuer and reset previous grants',disconnect:'Disconnect issuer and clear all grants',revoke:'Revoke delegation',reconcile:'Record reconciliation'}
+const titleFor={schema:'Create preference',remember:'Grant consent and save',forget:'Delete value and withdraw consent',removeSchema:'Remove field and all its values',rule:'Create rule',bid:'Issue a quote',retire:'Retire rule and withdraw open offers',decline:'Decline offer',accept:'Accept offer and hold sandbox funds',capture:'Capture sandbox hold',refund:'Refund sandbox payment',void:'Void sandbox hold',issuer:'Trust issuer and reset previous grants',disconnect:'Disconnect issuer and clear all grants',revoke:'Revoke delegation',reconcile:'Record reconciliation'}
 function memory(d){
  return card('Preference schema',form('schema',`<div class="controls">${field('name','Field name','language')}${field('values','Allowed values','ar, en, fr')}${number('minutes','Retention in minutes',60,1440)}</div><small>Use a comma-separated allowlist. Retention is limited to 24 hours. Keep personal and sensitive data out of staging.</small>`,'Add preference'))+
  card('Delegated preferences','<p>For other users, only the configured identity provider can supply consented values. Each grant has its own values and expires within 15 minutes. Revocation clears them.</p><a href="#identity" class="link">Manage delegated access →</a>')+
@@ -83,10 +83,10 @@ function reputation(d){
 }
 function security(d,state){
  const policy=d.network
- const control=policy.managed?(state.security.mfa?form('origin',field('origin','Exact HTTPS origin','https://api.example.org')+
-   '<small>Use a trusted hostname with no path. This permits reviewed workflows to send credentials to this host. Approval does not publish an operation.</small>','Approve origin',{allow:true}):
+ const control=policy.managed?(state.security.mfa?form('origin',field('origin','API hostname or HTTPS origin','https://api.example.org')+
+   '<small>Use the API base host from your draft. It may differ from your website. ANF adds HTTPS to bare hostnames. Omit the path.</small><small role="alert"></small>','Approve origin',{allow:true}):
    '<a class="btn" href="#settings">Set up MFA to manage origins</a>'):none('Origins are fixed by the deployment configuration.')
- return (policy.restricted?card('Approved API origins',policy.origins.map(origin=>row(origin,'Exact hostname · HTTPS only',policy.managed?act('origin','Block',{origin,allow:false},'warn'):'')).join('')+control):'')+
+ return (policy.restricted?card('Approved API origins',policy.origins.map(origin=>row(origin,'Exact hostname · HTTPS only',policy.managed&&state.security.mfa?act('origin','Remove approval',{origin,allow:false},'warn'):'')).join('')+control):'')+
  card('Signals · last 24 hours',d.signals.map(s=>row(s.action,s.actor+' · '+s.result+' · '+when(s.last),tag(s.n+' occurrences'))).join('')||none('No signals in the last 24 hours.'))+
  card('Audit integrity',`<small>Store this signing key fingerprint separately before verifying downloads.</small><code>${esc(d.fingerprint)}</code>
  <div class="row"><button type="button" id="verifyEvidence">Verify history</button><button type="button" id="saveEvidence">Export signed JSON</button></div>
@@ -114,7 +114,7 @@ export async function mountModules(node,{page,state,api,modal,show,busy,toast,do
  const panel={memory,negotiation,payments,transactions,reputation,security,identity}[page]
  node.innerHTML=`<a href="#modules" class="link">← All modules</a><h1>${title}</h1><p>${desc}</p>
  <div class="cm-nav">${modules.map(([key,name])=>`<a href="#${key}" ${page===key?'aria-current="page"':''}>${name}</a>`).join('')}</div>${panel(d,state)}`
- function change(el){
+ async function change(el){
    const op=el.dataset.op
    const data=JSON.parse(el.dataset.meta)
    if(el.tagName==='FORM'){
@@ -127,12 +127,28 @@ export async function mountModules(node,{page,state,api,modal,show,busy,toast,do
      try{data.keys=JSON.parse(data.keys).keys;if(!Array.isArray(data.keys)||data.keys.some(k=>!k||'d' in k))throw Error()}
      catch{toast('Enter a public JWKS with a keys array');return}
    }
+   let label=titleFor[op],summary=`<pre>${esc(JSON.stringify(data,null,2))}</pre>`
+   if(op==='origin'){
+     const alert=el.querySelector('[role=alert]')
+     if(alert)alert.textContent=''
+     try{Object.assign(data,await api('checkorigin',data))}
+     catch(error){
+       if(alert)alert.textContent=error.message
+       else toast(error.message)
+       return
+     }
+     if(!node.isConnected||modal.open)return
+     label=data.allow?'Approve API origin':'Remove approval'
+     summary=`<pre>${esc(data.origin)}</pre><p>${data.allow?
+       'Reviewed workflows can send credentials to this host. Approval alone does not publish any operation.':
+       'New connector and workflow calls to this host will be blocked. Drafts, credentials and grants stay saved. Approving this host again may restore access.'}</p>`
+   }
    const id=crypto.randomUUID()
-   show(titleFor[op],`<pre>${esc(JSON.stringify(data,null,2))}</pre>
+   show(label,`${summary}
     <form class="stack" id="cmProof"><label>Console access key<input name="key" required type="password" autocomplete="current-password"></label>
     ${state.security.mfa?'<label>Authenticator or recovery code<input name="code" required autocomplete="one-time-code"></label>':''}
     <label class="check"><input name="confirm" type="checkbox" required>I reviewed and approve this exact change.</label>
-    <button class="primary">${esc(titleFor[op])}</button></form>`)
+    <button class="primary">${esc(label)}</button></form>`)
    modal.querySelector('#cmProof').onsubmit=event=>{
      event.stopPropagation();event.preventDefault()
      const form=event.target,proof=Object.fromEntries(new FormData(form))
@@ -142,7 +158,7 @@ export async function mountModules(node,{page,state,api,modal,show,busy,toast,do
        if(!node.isConnected)return
        if(form.isConnected)modal.close()
        await refresh()
-       toast('Change recorded')
+       toast(op==='origin'?(data.allow?'API origin approved':'Approval removed'):'Change recorded')
      })
    }
  }

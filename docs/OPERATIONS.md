@@ -34,7 +34,7 @@ Ingress must strip untrusted forwarding headers and append the actual peer addre
 
 ## External destination policy
 
-Managed proxy deployments use an owner-approved list of exact HTTPS origins. On first upgrade, the console seeds this list from existing published connectors and saved external workflows. Review the entries under **Modules → Security**. Newly imported drafts do not confer trust. Blocking an origin immediately prevents subsequent calls. Also revoke affected credentials and grants before reauthorizing a previously blocked origin. An already delivered external request cannot be recalled.
+Managed proxy deployments use an owner-approved list of exact HTTPS origins. On first upgrade, the console seeds this list from existing published connectors and saved external workflows. Review the entries under **Modules → Security**. Newly imported drafts do not confer trust. Select **Remove approval** next to the exact origin and confirm with the owner key and a fresh second factor. This blocks subsequent calls across applications and keeps the saved drafts. Also revoke affected credentials and grants before reauthorizing a previously blocked origin. An already delivered external request cannot be recalled.
 
 For a deployment-controlled list, set `ANF_ALLOWED_ORIGINS` on the server to comma-separated origins such as `https://api.example.org,https://orders.example.org`. The fixed list disables owner changes. An empty string blocks all external application connectors. The separately pinned optional Revel catalog and internal simulation are independent. The local developer launcher defaults to public HTTPS with existing DNS and network safeguards. Do not expose that launcher to the network.
 

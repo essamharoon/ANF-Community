@@ -26,11 +26,17 @@ This walkthrough uses a private, read-only ticket search as an example. Follow t
 | Specification ANF found | `https://revel-api.eh4.me/api/openapi.json` |
 | Exact HTTPS origin to approve | `https://revel-api.eh4.me` |
 
-4. **Approve the destination.** Click **Modules → Security** in the draft. Under **Approved API origins**, look for the exact origin. If missing, enter the HTTPS scheme and hostname in **Exact HTTPS origin**, omitting any path, then click **Approve origin**. If the console says origins are fixed, the deployment administrator controls the allowlist.
-5. **Confirm the change.** Verify the displayed origin and that `allow` is `true`. Enter your current console access key and a fresh authenticator or recovery code. Check **I reviewed and approve this exact change** and click **Change approved API origins**. Look for **Change recorded** and the origin listed with a **Block** button. This permits reviewed integrations to contact that host, including sending configured credentials. No agent has gained access.
+4. **Check the API host.** Open **Modules → Security → Approved API origins**. If the API origin is listed, skip to step 6. For Revel, keep `https://revel-api.eh4.me`. The website `revel.eh4.me` helped find the API and needs no separate approval for this draft.
+5. **Approve a missing origin.** Enter the host from **API base** in **API hostname or HTTPS origin** and click **Approve origin**. ANF adds HTTPS to bare hostnames. Leave out paths such as `/api/openapi.json`. Check the full address in **Approve API origin** before entering your console access key and a fresh authenticator or recovery code. Check **I reviewed and approve this exact change** and click **Approve API origin**. Confirm the host appears in the list. Reviewed integrations can now contact that host and may send configured credentials. This step grants no agent access. If origins are fixed, the deployment administrator manages the list.
 6. **Find the intended read.** Return to **API importer**, select the saved application and click **Review all operations**. In **Filter operations**, enter the resource path, such as `/api/events/`. Check the method, path and status. The first dropdown entry, such as `GET /api/version`, is only a default selection. Leave it alone unless it is the read you intend to expose.
 
 At this point the application should still be a **Private draft**. In the example, 581 operations were found, 10 were public GET candidates and 145 were workflow candidates. The counts can overlap. The event listing declared authentication in the specification. If the intended read says **Requires security review** or **Workflows**, verify its access requirements with the provider before proceeding. Do not remove security declarations to make it appear in the public GET list. Keep booking and payment operations out of a read-only test.
+
+## Remove an approval
+
+Under **Modules → Security → Approved API origins**, click **Remove approval** beside the host. Check the exact address, enter the access key and a fresh authenticator or recovery code, tick the confirmation box and click **Remove approval**. Verify the host disappears from the list. Earlier consoles call this action **Block** and require the full HTTPS address when adding an origin.
+
+Removal blocks new calls to that host across applications. The draft, credentials and grants remain saved. Review those before approving the host again, since access may resume.
 
 ## Make a website discoverable
 
