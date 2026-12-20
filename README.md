@@ -14,6 +14,8 @@ flowchart LR
     Agent -->|Find a service| Index
 ```
 
+[Deploy the console on Coolify](docs/COOLIFY.md) · [Troubleshoot HTTP 503](docs/COOLIFY.md#troubleshooting-a-successful-build-followed-by-http-503)
+
 ## Five-minute installation
 
 With Git and **Node.js 24** installed, run these commands in a terminal.

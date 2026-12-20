@@ -1,5 +1,7 @@
 # Install ANF Community and connect your first app
 
+**Deploying on Coolify?** Follow the [Coolify console setup and 503 troubleshooting guide](COOLIFY.md) before creating a resource.
+
 ANF gives AI agents a controlled interface to an existing application. Choose which operations an agent can discover, which fields it can see and which changes need a person to approve them.
 
 **Start here** if you want to use the console. For automated installation use the [coding agent checklist](AI-INSTALL.md). To embed the runtime directly, see [SDK setup](SDK.md) and [hybrid deployment](HYBRID.md).
@@ -178,6 +180,9 @@ After step 2, use a separate terminal in the repository root. No console owner k
 <img src="images/chatgpt/mobile.png" width="300" alt="The two authorized rooms on a narrow screen">
 
 ## Troubleshooting
+
+
+For Coolify, see [successful build followed by HTTP 503](COOLIFY.md#troubleshooting-a-successful-build-followed-by-http-503).
 
 | Symptom | What to check |
 | --- | --- |
