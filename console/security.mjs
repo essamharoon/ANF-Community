@@ -52,7 +52,7 @@ export function traffic(proxy){
     const last=String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim()
     const ip=proxy&&isIP(last)?last:req.socket.remoteAddress
     const login=/^\/admin\/(?:login|rotate|enroll|replacefactor|enable|disable|commitflow|saveflow|rotateflow|deleteflow|change|inspect)\/?$/i.test(req.path)
-    const access=/^\/admin\/(?:agent|review|release|deployrelease|checkupdates|registrydemo|registrystart|registrypublish|registryremove)\/?$/i.test(req.path)
+    const access=/^\/admin\/(?:agent|review|discover|release|deployrelease|checkupdates|registrydemo|registrystart|registrypublish|registryremove)\/?$/i.test(req.path)
     const k=(health?'h':login?'s':access?'a':'r')+ip
     const count=(buckets.get(k)||0)+1
     if((!health&&++total>3600)||count>(health?180:login||access?10:360)){

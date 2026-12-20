@@ -108,7 +108,9 @@ export function destinationPolicy(config,{protectedOwner,read,save,log,initial,r
     save('approvedOrigins',allow?[...prior,host]:prior.filter(x=>x!==host))
     log('Owner',allow?'Approved API origin':'Blocked API origin','success',host)
   }
-  return {allows,requireOrigin,restricted,change,status:()=>({managed,restricted,origins:list()})}
+  // Public descriptions can be reviewed before a managed workspace grants API access.
+  const canDiscover=url=>!self.has(url.hostname)&&(!fixed||fixed.includes(url.origin))
+  return {allows,canDiscover,requireOrigin,restricted,change,status:()=>({managed,restricted,origins:list()})}
 }
 
 // Aggregate only bounded counters. Never retain request content, IPs, credentials or URLs.

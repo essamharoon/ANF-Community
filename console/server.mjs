@@ -1,3 +1,4 @@
+import {discover} from './discover.mjs'
 import {publisher,syncMode} from '../scripts/gateway/sync.mjs'
 import {deployment} from './deployment.mjs'
 import {releases} from './updates.mjs'
@@ -33,7 +34,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -288,7 +289,7 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,onOwnerL
   })
   action('pause',()=>{tx(()=>{revokeGrants(names);save('settings',{...config(),connected:false,enabled:[]});save('requests',read('requests',[]).map(r=>!r.connector&&r.status==='Pending'?{...r,status:'Expired'}:r));log('Owner','Paused Revel')})})
   action('spec',({id})=>{if(id==='revel'&&revelEnabled)return read('spec',[]);const draft=read('drafts',[]).find(d=>d.id===id);ok(draft);return draft.rows})
-  action('import',({spec,name})=>{
+  function importDraft(spec,name,source){
     let data
     try{
       data=inventory(spec)
@@ -296,11 +297,24 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,onOwnerL
       prepareDraft(spec,data)
       data.workflowCount=data.rows.filter(r=>r.flow).length
     }catch{ok(false,'Use a valid OpenAPI 3.0 or 3.1 JSON file with up to 3,000 operations.')}
+    if(source)data.source=source
     data.title=title(name||data.title)
     const drafts=read('drafts',[]);ok(drafts.length<20,'Remove a draft before importing another.')
     data.id=randomUUID();data.created=Date.now()
     tx(()=>{save('drafts',[data,...drafts]);log('Owner','Imported '+data.title)})
     return {id:data.id}
+  }
+  action('import',({spec,name})=>importDraft(spec,name))
+  let discovering=false
+  action('discover',async({url},res)=>{
+    ok(!discovering,'Wait for the current discovery to finish.')
+    ok(read('drafts',[]).length<20,'Remove a draft before importing another.')
+    discovering=true
+    try{
+      const result=await discover(url,{allowed:destinations.canDiscover,read:discoveryReader})
+      ok(auth.active(res.locals.sid),'Sign in again')
+      return importDraft(result.spec,undefined,result.source)
+    }finally{discovering=false}
   })
   action('remove',({id})=>{const drafts=read('drafts',[]);ok(drafts.some(x=>x.id===id));ok(!live.flows.some(f=>f.draft===id),'Remove associated workflows first');ok(!live.apps.some(x=>x.id===id)&&!read('requests',[]).some(r=>r.connector===id&&r.status==='Pending'),'Unpublish or reject the pending review first');save('drafts',drafts.filter(d=>d.id!==id));log('Owner','Removed draft')})
   function replaceApp(id,candidate){

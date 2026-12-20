@@ -208,3 +208,11 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
 #checks code{overflow-wrap:anywhere}
 
 #directory code,#directory b,#directory small,#directory .row{overflow-wrap:anywhere;min-width:0}#directory .row{flex-wrap:wrap}#directory .apart{flex-wrap:wrap;gap:10px}
+.discovery.hero small,.discovery.hero .over{color:#c2eadb}
+.discovery.hero .mesh{opacity:.42;pointer-events:none}
+.discovery form,.discovery details{max-width:780px;width:100%;min-width:0}
+.discovery summary{cursor:pointer;font-weight:600;font-size:13px}
+.discovery details form{padding-top:14px}
+.discovery h2{margin:4px 0 0}
+.discovery-result{font-size:14px;overflow-wrap:anywhere}
+.discovery input[type=file]{max-width:100%}

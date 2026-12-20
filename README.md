@@ -18,6 +18,12 @@ flowchart LR
 
 **New Coolify installation?** Use the default Docker Compose file and confirm the HTTPS domain. No manual environment variables are required. After deployment, open **Environment Variables**, find `SERVICE_PASSWORD_64_ANFCONSOLE` and click **Copy value**. Paste it into **Console access key**. If unavailable, run `anf-key` in **Terminal → console** before first sign-in. Rotate the initial key in ANF **Settings** and save the replacement privately. [Existing manual installation? Keep your original credentials and volumes.](docs/COOLIFY.md#existing-installations)
 
+## Start with your website
+
+Enter your website URL and select **Discover API**. ANF looks for a public OpenAPI description and prepares a private draft. Review the destination, operations and fields before publishing. You can also paste an OpenAPI JSON URL or upload a file.
+
+[Website discovery, supported formats and troubleshooting](docs/API-DISCOVERY.md) · [Review your first read](docs/INSTALL.md#6-connect-a-read-only-api)
+
 ## Updates and rollback
 
 Open **Settings → Updates** to see the installed version, release channel and latest GitHub release. ANF checks daily by default. Owners can [configure Coolify to update the console and gateway together](docs/UPDATES.md) with MFA, a fresh console backup, health checks and rollback.

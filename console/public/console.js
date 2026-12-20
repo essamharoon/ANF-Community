@@ -73,15 +73,37 @@ const logRow=r=>{
   return `<div class="item"><span class="ico">${icon(r.actor==='Owner'?'settings':'pulse',16)}</span>${info(r.action,(agent?.name||r.actor)+' · '+when(r.at)+' AST')}${badge(r.result,['authenticated','success'].includes(r.result)?'good':r.result==='pending'?'amber':'red')}</div>`
 }
 const sync=()=>button('sync',state.settings.connected?'Sync Revel':'Connect Revel','refresh')
+function discoveryForm(first=false){
+ return `<section class="discovery ${first?'hero':'panel pad'} stack">
+ ${first?mesh:''}<div><div class="over">${first?'Step 1 · Connect your first application':'API discovery'}</div>
+ <h2>${first?'Start with your website':'Discover an API'}</h2></div>
+ <form id="discover" class="stack">
+ <div class="controls"><label>Website or OpenAPI URL<input name="url" type="text" inputmode="url" autocomplete="url" placeholder="https://example.com" maxlength="512" required></label>
+ <button class="${first?'mint':'primary'}">Discover API ${icon('arrow',16)}</button></div>
+ <small>ANF looks for public API documentation and saves a private draft. Nothing is published.</small>
+ <div class="discovery-result" role="status" hidden></div></form>
+ <details id="fileFallback"><summary>Upload OpenAPI JSON instead</summary>
+ <form id="import" class="stack"><div class="controls"><label>Application name<input name="app" maxlength="70" placeholder="Use the API title"></label><label>OpenAPI JSON · 3.0 or 3.1<input type="file" name="spec" required accept=".json,application/json"></label><button class="primary">Import draft</button></div><small>Choose a file under 3 MB without secrets.</small></form></details>
+ </section>`
+}
+function discoverySummary(d){
+ if(!d?.source||state.published.some(a=>a.id===d.id))return ''
+ return `<div class="panel pad stack tight"><div class="apart"><h2>${esc(d.title)}</h2>${badge('Private draft')}</div>
+ <code>Specification · ${esc(d.source)}</code>
+ <code>API base · ${esc(d.base||'Check the documentation and enter the HTTPS base URL below')}</code><b>${d.count} operations · ${d.eligible} public GET candidates · ${d.workflowCount} workflow candidates</b>
+ <small>Counts can overlap. Check the API host and security requirements below. Use Workflows for authenticated operations.</small>
+ ${state.security.protectedOwner?'<small>Before publication, approve the API origin under <a class="link" href="#security">Modules → Security</a>. Use the exact HTTPS origin without a path.</small>':''}</div>`
+}
 function overview(){
   const s=state.settings
   const metrics=[['Applications',state.published.length+(s.connected?1:0),'Connected','applications'],['Capabilities',state.enabled.length,'Published reads','capabilities'],['AI agents',state.agents.filter(active).length,'Active credentials','agents'],['Requests',state.totals.reduce((n,a)=>n+a.n,0),'Last 24 hours','audit']]
-  return title('Agent Native Framework · Workspace activity',link('playground','Open playground','playground','btn primary'))+
+  const first=!state.drafts.length&&!state.published.length&&!s.connected
+  return (first?discoveryForm(true):title('Agent Native Framework · Workspace activity',link('playground','Open playground','playground','btn primary')))+
   `<div class="metrics">${metrics.map(([name,num,desc,k])=>`<a href="#${k}" class="metric"><div class="apart">${name}<span class="ico">${icon(k)}</span></div><strong>${num}</strong><small>${desc}</small></a>`).join('')}</div>
-  <section class="hero">${mesh}<div class="row"><span class="over">ANF &nbsp;/&nbsp; Community</span></div>
+  ${first?'':`<section class="hero">${mesh}<div class="row"><span class="over">ANF &nbsp;/&nbsp; Community</span></div>
   <h2>${state.enabled.length?'Build with your published tools':'Connect your first application'}</h2>
   <p>Choose the data an agent can read and design how people see it.</p>
-  <div class="row">${link('importer','Import an API '+icon('arrow',16),'','btn mint')}${link('builder','Design results')}${link('models','AI tools')}</div></section>
+  <div class="row">${link('importer','Import an API '+icon('arrow',16),'','btn mint')}${link('builder','Design results')}${link('models','AI tools')}</div></section>`}
   ${state.revelEnabled?`<div class="panel item">${info('Revel',s.connected?s.count+' matches · '+s.enabled.length+' published reads':'Optional ticketing integration')}${s.connected?link('matches','Explore matches'):sync()}</div>`:''}
   <div class="cols"><div class="panel">${head('Recent activity',link('audit','View log →','','link'))}${state.audit.slice(0,5).map(logRow).join('')}</div>
   <div class="panel">${head('Quick actions')}${actionUrl('importer','Connect an API')}${actionUrl('workflows','Design a form or multi-step action')}${actionUrl('capabilities','Choose what agents can do')}${actionUrl('agents','Issue and revoke access keys')}${actionUrl('approvals',pending().length+' pending reviews')}</div></div>`
@@ -101,8 +123,7 @@ function importer(){
  const sources=[...state.drafts,...(state.revelEnabled?[{id:'revel',title:'Revel'}]:[])]
  if(!sources.some(d=>d.id===chosen))chosen=sources[0]?.id||''
  return title('Import an API, then map public reads or build a workflow with authentication.',button('example','Try sample API','plus'))+
- `<section class="panel pad stack"><div class="steps"><b>1 &nbsp; Import</b><span>2 &nbsp; Map &amp; design</span><span>3 &nbsp; Review</span><span>4 &nbsp; Test</span></div>
- <form id="import" class="stack"><div class="controls"><label>Application name<input name="app" maxlength="70" placeholder="Use the API title"></label><label>OpenAPI JSON · 3.0 or 3.1<input type="file" name="spec" required accept=".json,application/json"></label><button class="primary">Import draft</button></div><small>Choose a file under 3 MB without secrets. Use Workflows for authenticated APIs and approved submissions. The sample uses JSONPlaceholder with synthetic data.</small></form></section>
+ discoveryForm()+discoverySummary(state.drafts.find(d=>d.id===chosen))+`
  <div class="panel pad" ${chosen?'':'hidden'}><label>Application<select id="sel">${sources.map(d=>`<option value="${esc(d.id)}" ${d.id===chosen?'selected':''}>${esc(d.title)}</option>`).join('')}</select></label></div>
  <div class="panel pad apart"><div><h2>Forms and workflows</h2><small>Connect a service credential and design a sequence of reads with an optional final write.</small></div>${link('workflows','Open workflows','workflows')}</div>
  <div id="studio" class="stack" hidden></div>
@@ -529,12 +550,29 @@ document.addEventListener('submit',e=>{
       const res=await api(f.id,f.id==='agent'?{name:o.name,days:Number(o.days),ids,key:o.key,code:o.code}:o)
       modal.close();reveal(res.key);return render()
     }
+    case 'discover':{
+      const status=f.querySelector('.discovery-result')
+      status.hidden=false
+      status.textContent='Checking the website and public API descriptions…'
+      try{
+        const result=await api('discover',{url:o.url})
+        if(!f.isConnected)return
+        chosen=result.id
+        await go('importer')
+        toast('API discovered · Private draft saved')
+      }catch(e){
+        if(!f.isConnected)return
+        status.textContent=e.message
+        $('#fileFallback').open=true
+      }
+      return
+    }
     case 'import':{
       if(o.spec.size>3000000)throw Error('Choose a JSON file under 3 MB.')
       let spec
       try{spec=JSON.parse(await o.spec.text())}catch{throw Error('Choose valid JSON.')}
       chosen=(await api('import',{name:o.app,spec})).id
-      await render();$('#studio')?.scrollIntoView({block:'start'});toast('Draft imported · No access granted')
+      await go('importer');toast('Draft imported · No access granted')
     }
   }
  })
