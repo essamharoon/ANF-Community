@@ -14,7 +14,7 @@ flowchart LR
     Agent -->|Find a service| Index
 ```
 
-[Deploy on Coolify with Docker Compose](docs/COOLIFY.md#new-install-with-docker-compose) · [Manual Dockerfile setup](docs/COOLIFY.md#manual-dockerfile-setup) · [Troubleshoot HTTP 503](docs/COOLIFY.md#troubleshooting-a-successful-build-followed-by-http-503)
+[Deploy on Coolify with automatic domain setup and persistent storage](docs/COOLIFY.md#new-install-with-docker-compose) · [Manual Dockerfile setup](docs/COOLIFY.md#manual-dockerfile-setup) · [Troubleshoot HTTP 503](docs/COOLIFY.md#troubleshooting-a-successful-build-followed-by-http-503)
 
 ## Five-minute installation
 

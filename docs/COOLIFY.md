@@ -5,18 +5,24 @@ Choose this path for a new, single-instance evaluation console with a browser si
 ## New install with Docker Compose
 
 1. In Coolify choose **Public Repository** and check `https://github.com/essamharoon/ANF-Community.git`. Use `main`, **Docker Compose**, base directory `/` and Compose location `/docker-compose.yaml`. Select Compose manually if Smart Scan suggests Dockerfile. The file creates three persistent volumes and uses the Dockerfile's readiness check. Keep one replica. Avoid overlapping deployments.
-2. Assign the **console** service one unused HTTPS domain pointed at your server. For example, use `https://console.example.org:8080` in Coolify's service domain field to route to internal port 8080. Visitors use `https://console.example.org`. Leave host port mappings empty.
-3. On your own computer with Git and Node.js 24, run the following once for a **new workspace**. Replace the example with the browser origin. Omit `--revel` to disable the optional demo.
+2. Check **Public access**. Current Coolify Compose parsers use `SERVICE_FQDN_CONSOLE_8080` to suggest a unique domain routed to the console. Keep the generated address or edit it to use your own hostname. **Use HTTPS before deploying.** If the suggestion starts with `http://`, change it to `https://` and confirm DNS points to your Coolify proxy and a certificate can be issued. Leave host port mappings empty.
+3. On your own computer with Git and Node.js 24, run the following once for a **new workspace**. Append `--revel` to the last command to enable the optional demo.
 
 ```sh
 git clone https://github.com/essamharoon/ANF-Community.git
 cd ANF-Community
-node scripts/setup-coolify.mjs https://console.example.org --revel
+node scripts/setup-coolify.mjs
 ```
 
-4. Save the owner key in your password manager. Copy only the four configuration lines into **Environment Variables** in Coolify. Keep the digest secret and use runtime values only. Save and [verify the deployment](#verify-the-deployment). Set `ANF_INITIALIZE=0` after the first successful startup. Keep the same owner key, digest, project and volumes for redeployments.
+4. Save the owner key in your password manager. Copy only the three configuration lines into **Environment Variables** in Coolify. Keep the digest secret and use runtime values only. Save and [verify the deployment](#verify-the-deployment). Set `ANF_INITIALIZE=0` after the first successful startup. Keep the same owner key, digest, project and volumes for redeployments.
 
-**Already using Dockerfile?** You can use the same helper for a fresh install and add the volumes manually below. Switching build packs can select different storage. Preserve any existing workspace and backups. Never enable initialization to recover missing data.
+### Existing Coolify resource or missing domain
+
+Save pending edits and click **Reload Compose** on the resource tracking `main`. Check **Public access** again. Coolify can preserve an existing domain or an explicitly empty entry. If it remains blank, choose **Add Domain** for `console` and enter a unique hostname, for example `https://console.example.org:8080`. If there is a separate internal port field, put `8080` there instead. Open `https://console.example.org` in your browser.
+
+ANF reads the single HTTPS address from Coolify's `COOLIFY_URL`. An explicit `ANF_CONSOLE_ORIGIN` takes priority. Remove an old override to follow the selected domain automatically. If Coolify does not supply the URL, set `ANF_CONSOLE_ORIGIN=https://console.example.org` using your actual browser origin. Redeploy after changing domains. Never regenerate the owner key or reinitialize existing storage for a domain change.
+
+**Already using Dockerfile?** You can run `node scripts/setup-coolify.mjs https://console.example.org` with your own HTTPS origin for a fresh install and add the volumes manually below. Switching build packs can select different storage. Preserve any existing workspace and backups. Never enable initialization to recover missing data.
 
 ## Manual Dockerfile setup
 
@@ -54,7 +60,7 @@ A recorded installation on 20 December 2026 selected the standalone gateway repo
 
 | What you see | What to do |
 | --- | --- |
-| `Set ANF_CONSOLE_ORIGIN` followed by an unhealthy container and rollback | The image built successfully. Set the runtime variable to the browser's HTTPS origin without a path, trailing slash or internal port. Check the digest and mounts before retrying. The image uses Node for health checks, so a generic curl/wget warning can be ignored for this error. |
+| `Choose one HTTPS domain` or `Set ANF_CONSOLE_ORIGIN` followed by an unhealthy container and rollback | The image built successfully. Set the runtime variable to the browser's HTTPS origin without a path, trailing slash or internal port. Check the digest and mounts before retrying. The image uses Node for health checks, so a generic curl/wget warning can be ignored for this error. |
 | Smart Scan shows “No Dockerfile or Compose file found” | Check that the repository is ANF-Community on `main` and the base directory is `/`. Refresh the repository scan. If it still suggests Railpack, choose **Dockerfile** manually and specify `/Dockerfile`. |
 | `No such container` immediately after `docker rm -f` | If the helper then starts and the build continues, this was cleanup of an absent helper. Look for the first subsequent failure. |
 | Kernel memory swappiness warning | This alone does not establish a startup failure. Check the runtime logs and health status. |

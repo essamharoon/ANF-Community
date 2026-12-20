@@ -1,11 +1,12 @@
 // Single-replica Community console. First boot must be explicitly authorized.
 import {existsSync, readdirSync, lstatSync, accessSync, constants} from 'node:fs'
+import {consoleOrigin} from './coolify-origin.mjs'
 import {consoleApp} from '../console/server.mjs'
 
 process.umask(0o077)
-const {ANF_CONSOLE_ORIGIN:origin, ADMIN_DIGEST:owner, ANF_INITIALIZE, ANF_REVEL}=process.env
-if(!origin || !origin.startsWith('https://') || new URL(origin).origin!==origin)
-  throw Error('Set ANF_CONSOLE_ORIGIN to the exact public HTTPS origin without a trailing slash')
+const {ADMIN_DIGEST:owner, ANF_INITIALIZE, ANF_REVEL}=process.env
+const origin=consoleOrigin(process.env)
+process.env.ANF_CONSOLE_ORIGIN=origin
 if(!/^[a-f0-9]{64}$/.test(owner??''))throw Error('Set ADMIN_DIGEST to the lowercase SHA-256 digest of a random owner key')
 const dir='/data',paths=[dir,'/vault','/snapshots']
 for(const path of paths){
