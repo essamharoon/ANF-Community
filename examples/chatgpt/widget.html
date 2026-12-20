@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare rooms</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#123a32;font:16px Arial,sans-serif}h2,p{margin:0}h2{letter-spacing:-.7px;font-size:24px}
+p{color:#4c6960;line-height:1.5}#rooms{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+button{cursor:pointer;font:inherit;text-align:left;background:white;position:relative;border-radius:16px;border:1px solid #c4d7ce;padding:18px;color:inherit}
+button[aria-pressed=true]{background:#e5f8ea;box-shadow:inset 0 0 0 2px #07654c;border-color:transparent}
+button:focus-visible{outline:3px solid #515dda}b{font-size:23px}small{display:block;font-size:14px;margin:9px 0 18px;color:#45645b}
+strong{font-size:20px}em{position:absolute;right:15px;top:20px;font: bold 12px Arial;color:#00654b}
+#compare{background:#123a32;color:#fff;padding:16px 18px;border-radius:14px;font-weight:500}
+@media(max-width:510px){#rooms{grid-template-columns:1fr;gap:10px}button{padding:14px}small{margin:5px 0 10px}h2{font-size:20px}}
+</style>
+<h2 id="heading">Waiting for room availability…</h2><div id="rooms"></div><p id="compare" aria-live="polite" hidden></p>
+<script>
+const list=document.querySelector('#rooms'),note=document.querySelector('#compare')
+function render(data){
+  const rows=[...data.rooms].sort((a,b)=>a.sar-b.sar)
+  document.querySelector('#heading').textContent=rows.length ?
+    rows.length+' available '+(rows.length===1?'room':'rooms')+' in '+data.city : 'No matching rooms'
+  list.replaceChildren()
+  note.hidden=!rows.length
+  for(const r of rows){
+    const button=document.createElement('button')
+    for(const [tag,text] of [['b',r.room],['small',r.start+'  ·  '+data.minutes+' min  ·  '+r.seats+' seats'],['strong','SAR '+r.sar]]){
+      const el=document.createElement(tag)
+      el.textContent=text
+      button.append(el)
+    }
+    if(r===rows[0]){
+      const tag=document.createElement('em')
+      tag.textContent='Lowest price'
+      button.append(tag)
+    }
+    button.onclick=()=>{
+      for(const b of list.children)b.setAttribute('aria-pressed',String(b===button))
+      const diff=r.sar-rows[0].sar
+      note.textContent=r.room+' at '+r.start+' · '+(diff?'SAR '+diff+' more than '+rows[0].room:
+        rows.length>1?'Save SAR '+(rows[1].sar-r.sar)+' compared with '+rows[1].room:'SAR '+r.sar)+' · No booking made'
+    }
+    list.append(button)
+  }
+  list.firstElementChild?.click()
+  send({method:'ui/notifications/size-changed',params:{height:document.body.scrollHeight}})
+}
+const send=message=>parent.postMessage({jsonrpc:'2.0',...message},'*')
+let ready=false
+addEventListener('message',({source,data})=>{
+  if(source!==parent||data?.jsonrpc!=='2.0')return
+  if(!ready&&data.id===1&&data.result?.protocolVersion){
+    ready=true
+    send({method:'ui/notifications/initialized',params:{}})
+  }
+  if(ready&&data.method==='ui/notifications/tool-result'&&Array.isArray(data.params?.structuredContent?.rooms))render(data.params.structuredContent)
+})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'ANF rooms',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+</script></html>

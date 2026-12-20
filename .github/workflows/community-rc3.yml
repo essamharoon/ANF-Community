@@ -1,0 +1,55 @@
+name: ANF Community RC3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/community-rc3.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run community:check
+      - run: npm run check
+      - run: node --test console/test.mjs console/*.test.mjs
+      - run: npm run test:chatgpt
+      - run: npm run demo:protocols
+      - run: npm run validate:rc
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm pack --ignore-scripts
+      - run: node scripts/consumer.mjs anf-sdk-1.0.0-rc.3.tgz
+      - run: sha256sum anf-sdk-1.0.0-rc.3.tgz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: community-rc3
+          path: |
+            anf-sdk-1.0.0-rc.3.tgz
+            SHA256SUMS
+  release:
+    needs: verify
+    if: github.repository == 'essamharoon/ANF-Community' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: community-rc3
+      - run: sha256sum -c SHA256SUMS
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0-rc.3 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "ANF Community 1.0.0-rc.3" \
+            --notes "Evaluation release with five synthetic service demos, MCP and A2A clients, WebMCP registration, ARD discovery, and console update and undo. See docs/RELEASE.md for installation and limitations." \
+            anf-sdk-1.0.0-rc.3.tgz SHA256SUMS

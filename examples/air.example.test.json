@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "domain": "air.example.test",
+  "name": "Demo air",
+  "protocol": "mcp",
+  "countries": [
+    "SA"
+  ],
+  "services": [
+    {
+      "id": "air.book",
+      "ar": "حجز رحلة طيران",
+      "en": "book a flight",
+      "keywords": [
+        "طيران",
+        "رحلة جوية",
+        "flight",
+        "flights"
+      ],
+      "effect": "write",
+      "approval": true,
+      "delegation": true
+    }
+  ]
+}

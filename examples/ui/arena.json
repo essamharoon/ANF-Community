@@ -1,0 +1,374 @@
+{
+  "service": "arena",
+  "domain": "arena.example.test",
+  "name": "ARENA  /  DEMO",
+  "title": "السعودية × اليابان",
+  "summary": "الرياض  ·  المدرج الشرقي  ·  ٨ مساءً",
+  "action": "حجز المقعد",
+  "ar": "اختيار مقعد",
+  "en": "Seat map",
+  "language": "ar",
+  "color": "#95f3c6",
+  "currency": "SAR",
+  "keywords": [
+    "ملعب",
+    "مباراة",
+    "stadium"
+  ],
+  "countries": [
+    "SA"
+  ],
+  "news": [
+    "تفتح البوابات الساعة السادسة مساءً.",
+    "صورة الملعب تخيّلية والمقطع محاكاة تكتيكية."
+  ],
+  "layout": "grid",
+  "fallback": "https://arena.example.test/app",
+  "choices": [
+    {
+      "id": "A1",
+      "label": "A1",
+      "detail": "الصف A  ·  المقعد 1",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A2",
+      "label": "A2",
+      "detail": "الصف A  ·  المقعد 2",
+      "price": 650,
+      "taken": true
+    },
+    {
+      "id": "A3",
+      "label": "A3",
+      "detail": "الصف A  ·  المقعد 3",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A4",
+      "label": "A4",
+      "detail": "الصف A  ·  المقعد 4",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A5",
+      "label": "A5",
+      "detail": "الصف A  ·  المقعد 5",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A6",
+      "label": "A6",
+      "detail": "الصف A  ·  المقعد 6",
+      "price": 650,
+      "taken": true
+    },
+    {
+      "id": "A7",
+      "label": "A7",
+      "detail": "الصف A  ·  المقعد 7",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A8",
+      "label": "A8",
+      "detail": "الصف A  ·  المقعد 8",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A9",
+      "label": "A9",
+      "detail": "الصف A  ·  المقعد 9",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A10",
+      "label": "A10",
+      "detail": "الصف A  ·  المقعد 10",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A11",
+      "label": "A11",
+      "detail": "الصف A  ·  المقعد 11",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "A12",
+      "label": "A12",
+      "detail": "الصف A  ·  المقعد 12",
+      "price": 650,
+      "taken": false
+    },
+    {
+      "id": "B1",
+      "label": "B1",
+      "detail": "الصف B  ·  المقعد 1",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B2",
+      "label": "B2",
+      "detail": "الصف B  ·  المقعد 2",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B3",
+      "label": "B3",
+      "detail": "الصف B  ·  المقعد 3",
+      "price": 450,
+      "taken": true
+    },
+    {
+      "id": "B4",
+      "label": "B4",
+      "detail": "الصف B  ·  المقعد 4",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B5",
+      "label": "B5",
+      "detail": "الصف B  ·  المقعد 5",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B6",
+      "label": "B6",
+      "detail": "الصف B  ·  المقعد 6",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B7",
+      "label": "B7",
+      "detail": "الصف B  ·  المقعد 7",
+      "price": 450,
+      "taken": true
+    },
+    {
+      "id": "B8",
+      "label": "B8",
+      "detail": "الصف B  ·  المقعد 8",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B9",
+      "label": "B9",
+      "detail": "الصف B  ·  المقعد 9",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B10",
+      "label": "B10",
+      "detail": "الصف B  ·  المقعد 10",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B11",
+      "label": "B11",
+      "detail": "الصف B  ·  المقعد 11",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "B12",
+      "label": "B12",
+      "detail": "الصف B  ·  المقعد 12",
+      "price": 450,
+      "taken": false
+    },
+    {
+      "id": "C1",
+      "label": "C1",
+      "detail": "الصف C  ·  المقعد 1",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C2",
+      "label": "C2",
+      "detail": "الصف C  ·  المقعد 2",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C3",
+      "label": "C3",
+      "detail": "الصف C  ·  المقعد 3",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C4",
+      "label": "C4",
+      "detail": "الصف C  ·  المقعد 4",
+      "price": 320,
+      "taken": true
+    },
+    {
+      "id": "C5",
+      "label": "C5",
+      "detail": "الصف C  ·  المقعد 5",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C6",
+      "label": "C6",
+      "detail": "الصف C  ·  المقعد 6",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C7",
+      "label": "C7",
+      "detail": "الصف C  ·  المقعد 7",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C8",
+      "label": "C8",
+      "detail": "الصف C  ·  المقعد 8",
+      "price": 320,
+      "taken": true
+    },
+    {
+      "id": "C9",
+      "label": "C9",
+      "detail": "الصف C  ·  المقعد 9",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C10",
+      "label": "C10",
+      "detail": "الصف C  ·  المقعد 10",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C11",
+      "label": "C11",
+      "detail": "الصف C  ·  المقعد 11",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "C12",
+      "label": "C12",
+      "detail": "الصف C  ·  المقعد 12",
+      "price": 320,
+      "taken": false
+    },
+    {
+      "id": "D1",
+      "label": "D1",
+      "detail": "الصف D  ·  المقعد 1",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D2",
+      "label": "D2",
+      "detail": "الصف D  ·  المقعد 2",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D3",
+      "label": "D3",
+      "detail": "الصف D  ·  المقعد 3",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D4",
+      "label": "D4",
+      "detail": "الصف D  ·  المقعد 4",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D5",
+      "label": "D5",
+      "detail": "الصف D  ·  المقعد 5",
+      "price": 190,
+      "taken": true
+    },
+    {
+      "id": "D6",
+      "label": "D6",
+      "detail": "الصف D  ·  المقعد 6",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D7",
+      "label": "D7",
+      "detail": "الصف D  ·  المقعد 7",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D8",
+      "label": "D8",
+      "detail": "الصف D  ·  المقعد 8",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D9",
+      "label": "D9",
+      "detail": "الصف D  ·  المقعد 9",
+      "price": 190,
+      "taken": true
+    },
+    {
+      "id": "D10",
+      "label": "D10",
+      "detail": "الصف D  ·  المقعد 10",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D11",
+      "label": "D11",
+      "detail": "الصف D  ·  المقعد 11",
+      "price": 190,
+      "taken": false
+    },
+    {
+      "id": "D12",
+      "label": "D12",
+      "detail": "الصف D  ·  المقعد 12",
+      "price": 190,
+      "taken": false
+    }
+  ],
+  "columns": 12,
+  "image": "arena",
+  "video": "play",
+  "hint": "الصف A الأقرب للملعب. الرمادي غير متاح ضمن اختيارك.",
+  "prompt": "اختر مقعدك",
+  "quick": {
+    "label": "أقرب مقعد بأقل من ٥٠٠ ريال",
+    "below": 500
+  }
+}

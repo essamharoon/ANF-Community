@@ -1,2 +1,213 @@
-# ANF-Community
-Agent Native Framework · Give existing applications controlled AI access with MCP, A2A, WebMCP and searchable service catalogs. Apache 2.0.
+# ANF · Agent Native Framework
+
+**[Community release candidate 1.0.0-rc.3](docs/RELEASE.md)** · [Source and SDK checks](docs/RELEASE.md#verify-the-sdk)
+
+**Make your website or app ready for AI agents.** Give an assistant a controlled way to discover services, read approved data and request actions through your existing backend.
+
+[Try ChatGPT + UI](docs/CHATGPT.md) · [Install with screenshots](docs/INSTALL.md) · [Install with a coding agent](docs/AI-INSTALL.md) · [Explore the ten modules](docs/COMMUNITY-MODULES.md) · [Operations](docs/OPERATIONS.md)
+
+![ANF Community console with discovery, identity, access control, negotiation, memory, transactions, payments, audit and reputation](docs/images/install/11-modules.png)
+
+Imagine a customer asks an assistant to reserve two travel mugs. ANF can look up the product, map its ID into a reservation, show the exact request for approval and record the outcome. The inventory system still decides whether stock is available. The same design works for appointment slots, support requests, course directories and ticket catalogs.
+
+## Try five services in five minutes
+
+With Node.js 24 installed, open the extracted source folder and run `npm ci --ignore-scripts` followed by `npm run demo:apps`. Visit [the local examples](http://127.0.0.1:4178/demo/) or [try them on staging](https://console.anf.eh4.me/demo/). Compare tickets, hotel rooms, clinic hours, retail stock and appointment slots with synthetic data.
+
+[Client and crawler guide](docs/INTEROPERABILITY.md) · [Installation screenshots](docs/INSTALL.md) · [Console releases and Undo](docs/INTEROPERABILITY.md#console-releases)
+
+## Help customers find your service
+
+A customer can ask for “football tickets in Saudi Arabia” or “تذاكر مباريات” without knowing a business name. An assistant connected to your ANF directory can search by need, country, language, category and action. Customers can then choose a provider. Every provider still controls access to its own data and actions.
+
+[Register a business and connect an MCP client](docs/REGISTRY.md) · [Inspect the staging directory descriptor](https://console.anf.eh4.me/.well-known/anf.json)
+
+![ANF Service registry showing a search for تذاكر and the Revel demo](docs/images/registry.png)
+
+## Start locally
+
+Use Git, Node.js 24 and npm. Run the final command in a private terminal. On the first launch, save the owner key shown once.
+
+```sh
+git clone https://github.com/essamharoon/ANF-Community.git
+cd ANF-Community
+npm ci --ignore-scripts
+npm run community:check
+npm run community
+```
+
+Open [localhost:8080](http://localhost:8080), sign in and choose **Workflows → Inventory · Local simulation**. You can test a reservation without an LLM account, a payment gateway or a business API.
+
+## Try the ChatGPT room finder
+
+Ask for a six-person room in Riyadh after 2 pm. ANF lets the assistant compare available rooms while the application retains control of bookings. In the live ChatGPT web test, we manually relayed JSON between ChatGPT and ANF. ChatGPT picked Sidr at SAR 120 and correctly reported that nothing was booked.
+
+| ChatGPT requests the search | ChatGPT compares ANF’s results |
+| --- | --- |
+| ![ChatGPT room search request](docs/images/chatgpt/call.jpg) | ![ChatGPT recommends Sidr](docs/images/chatgpt/answer.jpg) |
+
+From the checkout after `npm ci --ignore-scripts`, run the same request through the automated MCP example.
+
+```sh
+npm run test:chatgpt
+npm run demo:chatgpt
+```
+
+Open [the interactive preview](http://127.0.0.1:4177/) and select Oasis. The widget shows why it costs SAR 60 more. It runs in the ANF local host using synthetic data. Rendering inside ChatGPT still needs a signed-in integration test.
+
+![ANF’s local MCP preview with two rooms, prices and interactive comparison](docs/images/chatgpt/desktop.png)
+
+[Follow the complete test](docs/CHATGPT.md) · [Mobile screenshot](docs/images/chatgpt/mobile.png) · [Source](examples/chatgpt)
+
+## What you can build
+
+| Goal | How ANF helps |
+| --- | --- |
+| Give a support assistant access to selected records | Import OpenAPI, choose parameters and return only the fields you approve. |
+| Let agents find the right tool | Publish a scoped catalog and generate read-only tool definitions for OpenAI Responses, Chat Completions, Anthropic and Gemini. |
+| Add actions that require human review | Map fields across steps, inspect the resolved request, approve once and reconcile uncertain outcomes. |
+| Create interfaces for people | Generate forms and design result cards, lists, tables and bilingual views in the console. |
+| Govern access and investigate incidents | Limit credentials, revoke grants, check readiness and verify signed audit history. |
+| Integrate custom business logic | Implement a typed service handler with `defineService`, `setPermissions` and `run`, then use the embedded runtime or REST gateway. |
+
+ANF needs an API or handler you control. A site URL alone cannot grant access to its business logic. The backend owns identity, record-level checks, inventory and final execution. Public discovery is disabled by default.
+
+**Community** includes all ten modules under [Apache 2.0](LICENSE). The [1.0.0-rc.3 candidate](docs/INTEROPERABILITY.md) is for evaluation. The reference console is single-owner. Payments use a sandbox, model adapters require your own client, and staging checks do not certify a production deployment.
+
+## Choose your next step
+
+- [Connect an API and design a view](docs/COMMUNITY.md)
+- [Build an authenticated workflow](docs/WORKFLOWS.md)
+- [Use the SDK](docs/SDK.md) or [connect a hybrid gateway](docs/HYBRID.md)
+- [Review security and recovery](docs/OPERATIONS.md)
+
+If you try ANF, share the type of application you connected, which operation you exposed and what would make the next integration easier. Keep real tokens, customer data and private API descriptions out of examples.
+
+## Developer reference · 1.0.0-rc.3
+
+Use Node 24. For local demos keep NODE_ENV unset. Production mode is automatic
+when NODE_ENV is production. Setting hardened to true or supplying an approvedDigest
+also activates the checks. Explicitly set hardened even in staging.
+
+During **separate trusted review**, assemble the services using fromPlan or
+defineService and setPermissions. Review the OpenAPI source, operation list,
+handler code, scopes and ownership rules. Compute policyDigest(services) using
+the same SDK version and service ordering. Store that SHA-256 in protected
+deployment configuration. Never compute the expected value from the candidate
+at startup. A digest identifies reviewed configuration. It does not sign code
+or prove the identity of a reviewer.
+
+Example host wiring with application-provided dependencies:
+
+```js
+import { fromPlan, run, SqliteQuota } from '@anf/sdk'
+// Illustrative single-host limits. Choose values after capacity review.
+const quota = new SqliteQuota("/var/lib/anf/quota.db", {
+  discover: {tenant: 600, agent: 60, user: 30},
+  read: {tenant: 3000, agent: 300, user: 120},
+  write: {tenant: 120, agent: 20, user: 10}
+})
+const services = [fromPlan(spec, config, handlers)]
+const runtime = run({
+  services, hardened: true,
+  approvedDigest: process.env.ANF_APPROVED_DIGEST,
+  identity, audit, approvals, claims, quota, maxConcurrent: 64,
+  authorize: async ({principal, capability, effect, input}) => {
+    return await accessPolicy.allows({principal, capability, effect, input})
+  }
+})
+```
+
+Stop startup on error. The SDK digest includes the compiled service manifest
+and, for fromPlan, the parsed plan. Neither the Inspector file hash nor the
+OpenAPI fingerprint can substitute for it. Re-review before changing any pin.
+The check is performed at startup. Replace running instances for policy changes.
+
+Use verified credentials and authoritatively check tenant, user, grant, resource
+ownership, operation limits and any nested body in the host callback. Only
+literal true allows access, including cached write retries. Discovery remains
+scope and delegation based. Keep restricted data out of capability descriptions.
+Recheck ownership in the same backend transaction as the write. Keep approval
+proofs short-lived, single-use and bound to the exact action. Use a durable
+shared claim store, secure audit sink and revocation-aware identity service.
+The SDK rejects bundled demo providers and MemoryClaims in hardened mode for
+protected writes. It cannot attest to custom providers or storage durability.
+The packaged consumer test uses synthetic data and computes its own fixture pin
+only for testing.
+
+The SDK is a release candidate. Before external traffic, validate issuer and
+revocation configuration, quotas and payload caps, concurrent recovery with
+shared storage, end-to-end approvals, client interoperability, independent
+security testing, monitoring and rollback. No live deployment is included.
+
+## Try the packaged CLI
+
+From a new Node project, install the local tarball using its actual path.
+
+```sh
+npm install /path/to/anf-sdk-1.0.0-rc.3.tgz
+npx --no-install anf init
+```
+
+This runs an in-memory MCP client and server with a synthetic room listing. It then exits and leaves three local JSON files under anf-local. All imported operations start disabled. No account, live backend or API key is required.
+
+To try your own OpenAPI 3.0 or 3.1 JSON document, run the following with a new folder name.
+
+```sh
+npx --no-install anf plan api.json
+npx --no-install anf init api.json my-review
+```
+
+Run `npx --no-install anf dashboard my-review` to create an offline policy editor inside my-review. Open inspector.html and export the draft to my-review/anf.json, or edit the JSON directly. Enable just the reviewed operations and set a nonempty scopes array for each. Then run the following.
+
+```sh
+npx --no-install anf inspect my-review
+```
+
+Inspector uses synthetic identities and substitutes inert handlers. It reports policy decisions and capability routing. The host still supplies the real handlers, identity verification and storage. See [the developer guide](docs/SDK.md).
+
+## Work from source
+
+```sh
+npm ci
+npm run check
+npm start
+npm run demo:protocols
+npm run demo:journey
+npm pack
+node scripts/consumer.mjs anf-sdk-1.0.0-rc.3.tgz
+```
+
+npm start builds the SDK, checks local registration and simulated approvals, and writes ANF-preview.html. The consumer check installs the tarball in a temporary directory, runs a sample app, checks the public TypeScript surface and removes the directory. It needs npm registry access or a populated cache.
+
+## Scope
+
+The MCP and A2A examples run locally. Platform profiles are synthetic. The directory uses sample data and the HTML is a preview. External authentication, live platform rendering, independent security review and live payment processing remain outside RC validation. Keep real data and secrets out of demo files.
+
+Apache-2.0. See [release instructions](docs/RELEASE.md) for package verification.
+
+## Single-host operating limits
+
+Hardened mode requires a quota provider. Configure quota
+before switching traffic. Quotas are charged after identity verification and
+before scope and resource checks, including retries. Unknown operations count
+as reads. Each UTC minute resets independently, so boundary bursts can occur.
+The narrowest applicable tenant, agent or delegated-user limit wins. An
+unavailable quota store blocks access. Discovery returns no entries on denial.
+Limit request size and anonymous traffic at the gateway before JSON parsing.
+The SDK checks a 64 KiB serialized invocation envelope after cloning.
+The per-runtime concurrency cap defaults to 64 across discovery and invocation.
+Return HTTP 429 for rate_limited and 503 for busy or quota_unavailable in a
+hosted gateway. Use bounded backoff with jitter. Preserve write idempotency keys.
+Reconcile pending and uncertain claims with the backend before retrying.
+
+Use the bundled SQLite implementation only on one host with a persistent
+private volume. Separate hosts require shared atomic quotas, claims, revocation
+and approvals. Keep system time synchronized. Monitor rejection rates, database
+latency, free space, pending claims and audit delivery. Provision retention and
+encrypted backups. Restore to an isolated environment and reconcile before
+resuming writes. Host transaction limits and anti-hoarding rules are additional
+to request counts. The local HTTP demonstration cannot serve public traffic.
+
+Run npm run build followed by node scripts/load.mjs for a local read benchmark.
+Use a staging environment for actual clients and realistic data sizes.

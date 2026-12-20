@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "domain": "parcel.example.test",
+  "name": "Demo parcel",
+  "protocol": "mcp",
+  "countries": [
+    "SA"
+  ],
+  "services": [
+    {
+      "id": "parcel.book",
+      "ar": "شحن طرد",
+      "en": "ship a parcel",
+      "keywords": [
+        "شحن",
+        "اشحن",
+        "طرد",
+        "shipping",
+        "parcel",
+        "ship"
+      ],
+      "effect": "write",
+      "approval": true,
+      "delegation": true
+    }
+  ]
+}

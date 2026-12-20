@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ANF · Room finder</title>
+<style>
+*{box-sizing:border-box}body{background:#eff4f0;color:#112f27;font:16px Arial,sans-serif;margin:0}
+main{max-width:870px;margin:32px auto;padding:0 22px}header,section,form,footer{display:flex;align-items:center;gap:14px}
+header{margin-bottom:20px;font-weight:bold}header b{background:#103c30;color:#9ef6c5;letter-spacing:-1px;font-size:20px;padding:10px 13px;border-radius:11px}
+header span{margin-left:auto;color:#41695c;font-size:13px}
+article{background:white;border:1px solid #d7e3dc;border-radius:24px;padding:30px;box-shadow:0 14px 45px #264b3d0c}
+h1{font-size:34px;letter-spacing:-1.4px;margin:0 0 10px}p{margin:0;color:#49665b;line-height:1.5}
+form{flex-wrap:wrap;align-items:flex-end;margin:22px 0 25px;border-bottom:1px solid #d7e3dc;padding-bottom:25px}
+label{display:grid;gap:7px;color:#425e55;font-weight:bold;font-size:13px;flex:1}
+select,input,button{color:#16392e;background:#fff;padding:10px 13px;border:1px solid #c5d6ce;border-radius:10px;font:16px Arial,sans-serif;height:44px;min-width:0;width:100%}
+button{cursor:pointer;background:#086449;color:white;font-weight:bold;width:auto;padding:0 24px}
+iframe{border:0;display:block;width:100%;height:290px}iframe[hidden]{display:none}
+footer{font-size:13px;color:#466157;flex-wrap:wrap;margin-top:18px;justify-content:space-between}code{color:#075d48}
+@media(max-width:620px){main{margin:16px auto;padding:0 10px}article{padding:18px}h1{font-size:26px}form{gap:10px}label{flex:1 0 39%}button{width:100%}header{font-size:14px;gap:8px}header span{font-size:12px}footer{gap:6px}iframe{height:410px}}
+</style>
+<main><header><b>ANF</b> Community <span>Local MCP preview</span></header>
+<article><h1>Find a meeting room</h1>
+<p>12 January 2027 &nbsp;·&nbsp; Riyadh time &nbsp;·&nbsp; One hour</p>
+<form><label>City<select id="city"><option>Riyadh</option><option>Jeddah</option></select></label>
+<label>Min. seats<input id="seats" type="number" min="1" max="30" required></label>
+<label>After<select id="after"><option>13:00</option><option>14:00</option><option>14:30</option><option>15:00</option></select></label><button>Find rooms</button></form>
+<p role="status">Loading the sample request…</p><iframe hidden title="Room comparison" sandbox="allow-scripts"></iframe></article>
+<footer><code>find_rooms → rooms.find</code><span>Synthetic data &nbsp;·&nbsp; Read only</span></footer></main>
+<script type="module">
+const el=id=>document.querySelector(id)
+const frame=el('iframe'),status=el('[role=status]'),button=el('button')
+const sample=await fetch('/call.json').then(r=>r.json())
+el('#seats').value=sample.arguments.minimumSeats
+el('#after').value=sample.arguments.after
+el('#city').value=sample.arguments.city
+let result,initialized=false
+const send=message=>frame.contentWindow.postMessage({jsonrpc:'2.0',...message},'*')
+addEventListener('message',({source,data})=>{
+  if(source!==frame.contentWindow||data?.jsonrpc!=='2.0'||!result)return
+  if(data.method==='ui/initialize')send({id:data.id,result:{protocolVersion:data.params.protocolVersion,
+    hostInfo:{name:'ANF preview',version:'1.0.0'},hostCapabilities:{},hostContext:{}}})
+  if(data.method==='ui/notifications/initialized'){
+    initialized=true
+    send({method:'ui/notifications/tool-result',params:result})
+  }
+  if(data.method==='ui/notifications/size-changed'&&Number.isFinite(data.params?.height))
+    frame.style.height=Math.min(900,Math.max(70,data.params.height+6))+'px'
+})
+async function search(){
+  button.disabled=true
+  frame.hidden=true
+  result=null
+  status.textContent='Checking availability…'
+  try{
+    const response=await fetch('/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      ...sample.arguments,city:el('#city').value,minimumSeats:el('#seats').valueAsNumber,after:el('#after').value})})
+    if(!response.ok){status.textContent=response.status===403?'Search unavailable. This demo only allows Riyadh.':'Search unavailable. Check the request.';return}
+    const payload=await response.json()
+    result=payload.result
+    status.textContent=''
+    frame.hidden=false
+    if(initialized)send({method:'ui/notifications/tool-result',params:result})
+    else frame.srcdoc=payload.html
+  }catch{status.textContent='The local example is unavailable.'}
+  finally{button.disabled=false}
+}
+el('form').onsubmit=e=>{e.preventDefault();search()}
+await search()
+</script></html>

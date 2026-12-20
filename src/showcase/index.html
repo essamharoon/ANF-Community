@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ANF Community · Service examples</title><link rel="stylesheet" href="demo.css">
+<script type="module" src="demo.js"></script></head>
+<body><main><header><b><span>ANF</span> Community</b><small>Interactive examples</small></header>
+<h1>Try an agent request</h1><p>Pick a service and a city. Each request runs through ANF’s read-only access policy using sample data.</p>
+<div class="layout"><nav id="choices" aria-label="Service"></nav>
+<section><div class="bar"><strong id="sector">Loading services…</strong><small>Simulation</small></div>
+<h2 id="task"></h2><form><label>City<select id="city"><option>Riyadh</option><option>Jeddah</option></select></label><button id="run" disabled>Run request →</button></form>
+<div id="result" role="status"></div><details><summary>View request and response</summary><pre id="payload"></pre></details></section></div>
+<footer><p id="availability">Checking browser tools…</p><p>No personal records, payments or live bookings.</p></footer>
+</main></body></html>

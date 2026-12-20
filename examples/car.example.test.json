@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "domain": "car.example.test",
+  "name": "Demo car",
+  "protocol": "mcp",
+  "countries": [
+    "SA"
+  ],
+  "services": [
+    {
+      "id": "car.book",
+      "ar": "تأجير سيارات",
+      "en": "rent a car",
+      "keywords": [
+        "استأجر سيارة",
+        "سيارة",
+        "سيارات",
+        "car rental",
+        "rental car"
+      ],
+      "effect": "write",
+      "approval": true,
+      "delegation": true
+    }
+  ]
+}

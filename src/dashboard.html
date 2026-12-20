@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ANF · Policy Inspector</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#162338;font:15px/1.5 system-ui}
+header{background:#111e31;color:white}header div,main{width:min(1160px,92%);margin:auto}
+header div,.line{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header div{height:72px}strong{font-size:21px;letter-spacing:-1px}strong i{color:#52e5bd;margin-right:8px}
+header span,small{font:600 11px monospace;letter-spacing:1px;text-transform:uppercase}header span{color:#8bf0d3}
+main{padding:36px 0}h1{font-size:32px;letter-spacing:-1px;margin:0}h2{font-size:17px;margin:0 0 14px}
+p{color:#57677e;margin:5px 0 14px}section,article,details{background:white;border:1px solid #dee4ec;border-radius:15px;padding:22px;min-width:0}
+.grid,.tiles{display:grid;grid-template-columns:1fr 1.2fr;gap:18px;margin:20px 0}
+.tiles{grid-template-columns:repeat(3,1fr)}article{padding:15px 20px}article b{font-size:25px;display:block}
+button,input{font:inherit;border:1px solid #cfdae6;border-radius:8px;background:white;color:inherit;padding:10px 14px}
+button{cursor:pointer;font-weight:600}button:hover{background:#eff4fa}#save{background:#254dc5;color:white;padding:12px 20px}
+#save:disabled{opacity:.5;cursor:default}input[type=search],input[type=text]{width:100%;margin:6px 0 12px}
+input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:#254dc5}
+#ops button{display:block;text-align:left;width:100%;border-color:transparent;margin:4px 0;overflow-wrap:anywhere}
+#ops button[aria-pressed=true]{background:#edf2ff;border-color:#b1c4f4}
+small{color:#56657b}em{font:600 12px system-ui;float:right;color:#526078;background:#edf1f5;border-radius:20px;padding:3px 9px}
+.on,#status{color:#087058;background:#dcf8ef}#status{padding:10px 14px;border-radius:8px}
+#status.warn{color:#954500;background:#fff1dd}code,pre{overflow-wrap:anywhere;white-space:pre-wrap}
+pre{padding:14px;background:#f4f6fa;max-height:260px;overflow:auto;font-size:13px}
+label{display:block;margin:10px 0}details{margin-top:12px}summary{cursor:pointer;font-weight:600}
+li{margin:6px 0;overflow-wrap:anywhere}#detail h2{overflow-wrap:anywhere}#ops{max-height:520px;overflow:auto}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.tiles{gap:5px}article{padding:9px}small{letter-spacing:0}h1{font-size:26px}section{padding:16px}}
+</style></head><body>
+<header><div><strong><i>◈</i> ANF &nbsp; / &nbsp; Inspector</strong><span>● Offline</span></div></header>
+<main><div class="line"><div><h1>Access policies</h1><p id="service"></p></div><button id="save">Export anf.json ↓</button></div>
+<div class="tiles"><article><small>Operations</small><b id="total"></b></article><article><small>Enabled</small><b id="count"></b></article><article><small>Manual review</small><b id="skipped"></b></article></div>
+<div role="status" id="status"></div>
+<div class="grid"><section><h2>Operations</h2><input type="search" id="search" aria-label="Filter operations" placeholder="Filter by name, path or method"><div id="ops"></div></section>
+<section id="detail"><div class="line"><h2 id="title"></h2><button id="reset">Reset all</button></div><code id="route"></code>
+<label><input id="enabled" type="checkbox"> Enable this operation</label>
+<label>Required scopes<input type="text" id="scopes" placeholder="catalog:read, inventory:read"></label>
+<label><input type="checkbox" id="write"> Changes application data</label>
+<label><input type="checkbox" id="user"> Requires a delegated user</label>
+<label><input type="checkbox" id="approval" disabled> Requires action approval</label>
+<p>Writes require delegation, approval and an idempotency key.</p>
+<details><summary>Input contract</summary><pre id="schema"></pre></details></section></div>
+<details><summary>Original Inspector checks</summary><ul id="checks"></ul></details>
+<details><summary>Skipped routes</summary><ul id="manual"></ul></details>
+<p>Export saves a local draft. Review it, replace the project’s anf.json and run <code>anf inspect</code> in the project directory. This page uses synthetic checks and never calls your backend.</p>
+</main><script>
+const {config,report,review,manual}=/*DATA*/;
+const $=id=>document.getElementById(id), initial=JSON.stringify(config),ops=()=>config.operations;
+let current=ops()[0];
+function item(id,text){const li=document.createElement('li');li.textContent=text;$(id).append(li)}
+$('service').textContent=config.service+'  /  '+config.fingerprint.slice(0,12);
+$('total').textContent=ops().length;$('skipped').textContent=manual.length;
+if(!report)item('checks','No enabled operations');
+else for(const c of report.checks)item('checks',(c.pass?'PASS   ':'FAIL   ')+c.name);
+for(const m of manual)item('manual',m);
+if(!manual.length)item('manual','None');
+function list(){
+ $('ops').replaceChildren();
+ for(const o of ops()){
+  if(![o.path,o.method,o.id].join(' ').toLowerCase().includes($('search').value.toLowerCase()))continue;
+  const b=document.createElement('button'),badge=document.createElement('em'),route=document.createElement('small');
+  badge.className=o.enabled?'on':'';badge.textContent=o.enabled?'Enabled':'Off';
+  route.textContent=o.method+' '+o.path;
+  b.setAttribute('aria-pressed',String(o===current));b.append(badge,o.id,document.createElement('br'),route);
+  b.onclick=()=>{current=o;show()};$('ops').append(b);
+ }
+ if(!$('ops').childElementCount)$('ops').textContent='No matches';
+ const count=ops().filter(o=>o.enabled).length;
+ $('count').textContent=count;
+ const bad=ops().find(o=>o.enabled&&!o.scopes.length);
+ $('save').disabled=!!bad||!count;
+ const stale=initial!==JSON.stringify(config);
+ $('status').className=bad||stale||!report?.passed?'warn':'';
+ $('status').textContent=bad?'Add a scope for '+bad.id:!count?'All operations disabled. Select an operation to begin.':stale?'Draft changed. Run Inspector again after export.':report?.passed?report.checks.length+' synthetic checks passed on the saved configuration.':'Review failed checks below.';
+}
+function show(){
+ list();
+ if(!current){$('detail').hidden=true;return}
+ const o=current,w=o.effect==='write';
+ $('title').textContent=o.id;$('route').textContent=o.method.toUpperCase()+' '+o.path;
+ $('enabled').checked=o.enabled;$('scopes').value=o.scopes.join(', ');
+ $('write').disabled=o.method!=='get';$('write').checked=w;$('user').disabled=w;
+ $('user').checked=o.delegatedUser;$('approval').checked=o.approval;
+ const r=review.find(r=>r.id===o.id);
+ $('schema').textContent=JSON.stringify({...r.fields,...(r.bodySchema?{body:r.bodySchema}:{})},null,2);
+}
+$('search').oninput=list;
+$('scopes').oninput=e=>{current.scopes=e.target.value.split(/[,\s]+/).filter(Boolean);list()};
+$('enabled').onchange=e=>{current.enabled=e.target.checked;list()};
+$('user').onchange=e=>{current.delegatedUser=e.target.checked;list()};
+$('write').onchange=e=>{const w=e.target.checked;current.effect=w?'write':'read';current.approval=w;if(w)current.delegatedUser=true;show()};
+$('reset').onclick=()=>{Object.assign(config,JSON.parse(initial));current=ops()[0];$('search').value='';show()};
+$('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));
+ a.download='anf.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+show();
+</script></body></html>

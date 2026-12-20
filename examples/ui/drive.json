@@ -1,0 +1,48 @@
+{
+  "service": "drive",
+  "domain": "drive.example.test",
+  "name": "DRIVE  /  DEMO",
+  "title": "سيارتك في الرياض",
+  "summary": "استلام من المطار  ·  يوم واحد",
+  "action": "حجز السيارة",
+  "ar": "تأجير سيارات",
+  "en": "Car rental",
+  "language": "ar",
+  "color": "#b1caff",
+  "currency": "SAR",
+  "keywords": [
+    "سيارة",
+    "rent a car"
+  ],
+  "countries": [
+    "SA"
+  ],
+  "news": [
+    "السعر المعروض ليوم واحد شامل الضريبة في هذا المثال."
+  ],
+  "layout": "list",
+  "fallback": "https://drive.example.test/app",
+  "choices": [
+    {
+      "id": "mini",
+      "label": "اقتصادية",
+      "detail": "٤ مقاعد • حقيبتان",
+      "price": 140,
+      "taken": false
+    },
+    {
+      "id": "sedan",
+      "label": "سيدان",
+      "detail": "٥ مقاعد • ٣ حقائب",
+      "price": 240,
+      "taken": false
+    },
+    {
+      "id": "suv",
+      "label": "دفع رباعي",
+      "detail": "٧ مقاعد • ٤ حقائب",
+      "price": 460,
+      "taken": false
+    }
+  ]
+}

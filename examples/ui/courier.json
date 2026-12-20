@@ -1,0 +1,49 @@
+{
+  "service": "courier",
+  "domain": "courier.example.test",
+  "name": "COURIER  /  DEMO",
+  "title": "من الرياض إلى دبي",
+  "summary": "طرد بوزن ٢ كجم  ·  استلام من المنزل",
+  "action": "طلب الشحن",
+  "ar": "شحن طرد",
+  "en": "Ship a parcel",
+  "language": "ar",
+  "color": "#ffd78b",
+  "currency": "SAR",
+  "keywords": [
+    "طرد",
+    "شحن",
+    "parcel"
+  ],
+  "countries": [
+    "SA"
+  ],
+  "news": [
+    "آخر موعد للاستلام اليوم الساعة الرابعة عصرًا."
+  ],
+  "layout": "list",
+  "fallback": "https://courier.example.test/app",
+  "choices": [
+    {
+      "id": "fast",
+      "label": "سريع",
+      "detail": "التوصيل غدًا قبل الظهر",
+      "price": 280,
+      "taken": false
+    },
+    {
+      "id": "regular",
+      "label": "عادي",
+      "detail": "خلال ٣ أيام عمل",
+      "price": 110,
+      "taken": false
+    },
+    {
+      "id": "budget",
+      "label": "اقتصادي",
+      "detail": "خلال ٥ أيام عمل",
+      "price": 75,
+      "taken": true
+    }
+  ]
+}

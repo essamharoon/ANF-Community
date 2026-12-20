@@ -1,0 +1,99 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {createHash,randomUUID} from 'node:crypto'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import {consoleApp} from './server.mjs'
+const origin='https://console.anf.eh4.me'
+const provider={name:'Railway',version:1,domain:'rail.anf-demo.org',protocol:'mcp',countries:['SA'],languages:['ar','en'],auth:'oauth2',visibility:'private',category:'transit',
+ services:[{id:'rail.find',ar:'قطارات',en:'Find trains',effect:'read',keywords:['trains','rail','قطار'],approval:false,delegation:false}]}
+test('DNS review, durable private and public records, MCP, withdrawal and session boundaries',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anf-reg-'),key=randomUUID(),owner=createHash('sha256').update(key).digest('hex')
+  let records=[],instance,host,server,cookie
+  async function start(){
+    instance=consoleApp({dir,owner,resolveTxt:async h=>{assert.equal(h,'_anf.rail.anf-demo.org');return records}})
+    server=instance.app.listen(0,'127.0.0.1');await once(server,'listening')
+    host='http://127.0.0.1:'+server.address().port
+    cookie=''
+  }
+  const stop=()=>{instance.drain();server.closeAllConnections();server.close();instance.close()}
+  t.after(()=>{stop();rmSync(dir,{recursive:true,force:true})})
+  await start()
+  const send=async(path,body={},headers={},status=200)=>{
+    const r=await fetch(host+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})
+    assert.equal(r.status,status,path)
+    if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+    return r.json()
+  }
+  const admin=(path,body,status)=>send('/admin/'+path,body,{origin,cookie},status)
+  const search=async(data={})=>(await send('/registry/v1/search',{query:'*',...data})).result
+  await admin('registry',{},401)
+  await admin('login',{key})
+  await send('/registry/v1/search',{query:'*',tenantId:'private'},{},400)
+  await send('/registry/v1/search',{query:'*'},{cookie},400)
+  const data=await (await fetch(host+'/.well-known/anf.json')).json()
+  assert.equal(data.mcp,origin+'/registry/mcp')
+  const catalog=async()=>JSON.stringify(await (await fetch(host+'/.well-known/ard.json')).json())
+  const a=await admin('registrystart',{record:provider})
+  assert.equal((await search()).total,0)
+  await admin('registrypublish',{id:a.id,confirm:true},400)
+  records=[[a.txt]]
+  await admin('registrypublish',{id:a.id,confirm:true})
+  assert.equal((await search()).total,0)
+  assert.ok(!(await catalog()).includes(provider.domain))
+  assert.equal((await admin('registrysearch',{query:'قطار'})).result.total,1)
+  await admin('registrypublish',{id:a.id,confirm:true},400)
+  const b=await admin('registrystart',{record:{...provider,visibility:'public'}})
+  await admin('registrypublish',{id:b.id,confirm:true},400)
+  records=[[b.txt.slice(0,4),b.txt.slice(4)]]
+  await admin('registrypublish',{id:b.id,confirm:true})
+  stop();await start()
+  assert.ok((await catalog()).includes(provider.domain))
+  const results=await search({query:'find trainS',language:'ar',country:'SA'})
+  assert.equal(results.total,1)
+  assert.equal(results.items[0].endpoint,'https://rail.anf-demo.org/mcp')
+  assert.equal(results.items[0].verification,'dns-txt')
+  assert.ok(!JSON.stringify(results).includes(b.id))
+  const client=new Client({name:'directory-test',version:'1'})
+  await client.connect(new StreamableHTTPClientTransport(new URL(host+'/registry/mcp')))
+  try{
+    assert.deepEqual((await client.listTools()).tools.map(t=>t.name),['search_services'])
+    const call=()=>client.callTool({name:'search_services',arguments:{query:'القطارات'}})
+    assert.deepEqual((await call()).structuredContent,results)
+    assert.equal((await client.callTool({name:'rail.find',arguments:{}})).isError,true)
+    await admin('login',{key})
+    await admin('registryremove',{id:b.id})
+    assert.equal((await call()).structuredContent.total,0)
+    assert.ok(!(await catalog()).includes(provider.domain))
+  }finally{await client.close()}
+})
+test('new workspaces hide the operator example and managed publication needs MFA',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anf-reg-'),key=randomUUID(),owner=createHash('sha256').update(key).digest('hex')
+  const s=consoleApp({dir,owner,protectedOwner:true,revelEnabled:true})
+  const server=s.app.listen(0,'127.0.0.1');await once(server,'listening')
+  t.after(()=>{server.close();s.close();rmSync(dir,{recursive:true,force:true})})
+  const base='http://127.0.0.1:'+server.address().port
+  const post=(path,body,h={})=>fetch(base+path,{method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json',...h}})
+  assert.equal((await (await post('/registry/v1/search',{query:'*'})).json()).result.total,0)
+  const cookie=(await post('/admin/login',{key},{origin})).headers.get('set-cookie').split(';')[0]
+  const res=await post('/admin/registrypublish',{confirm:true},{origin,cookie})
+  assert.equal(res.status,400)
+  assert.match((await res.json()).error,/MFA/)
+})
+test('the optional Revel example matches customer keywords and exposes only its website',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anf-reg-'),owner=createHash('sha256').update(randomUUID()).digest('hex')
+  const s=consoleApp({dir,owner,revelEnabled:true,directoryDemo:true})
+  const server=s.app.listen(0,'127.0.0.1');await once(server,'listening')
+  t.after(()=>{server.close();s.close();rmSync(dir,{recursive:true,force:true})})
+  for(const query of ['tickets','تذاكر','matches']){
+    const res=await fetch('http://127.0.0.1:'+server.address().port+'/registry/v1/search',{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify({query,country:'SA'})})
+    const {result}=await res.json()
+    assert.equal(result.total,1)
+    assert.equal(result.items[0].verification,'operator-demo')
+    assert.equal(result.items[0].endpoint,'https://revel.eh4.me/')
+  }
+})

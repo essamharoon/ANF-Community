@@ -1,0 +1,7 @@
+node_modules/
+dist/
+anf-local/
+*.tgz
+.env*
+*.db*
+ANF-preview.html

@@ -1,0 +1,10 @@
+import { fixture } from './booking.ts';
+import { approvalBinding } from '../src/core.ts';
+const f=fixture();
+const input={slotId:'t1-slot-1'};
+console.log('Discovery:',await f.mcp.listTools('reader'));
+console.log('Denied:',await f.mcp.callTool({name:'booking.reserveSlot',arguments:input,credential:'reader',idempotencyKey:'demo'}));
+f.approvals.issue('approval-1',approvalBinding(f.principal,'booking.reserveSlot',input,'demo'));
+console.log('MCP simulator:',await f.mcp.callTool({name:'booking.reserveSlot',arguments:input,credential:'writer',idempotencyKey:'demo',approval:'approval-1'}));
+console.log('A2A simulator retry:',await f.a2a.sendTask({skill:'booking.reserveSlot',payload:input,credential:'writer',idempotencyKey:'demo'}));
+console.log('Bookings:',f.count,'Audit events:',f.audit.events.length);

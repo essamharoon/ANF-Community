@@ -1,0 +1,61 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ANF UI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef0ed;color:#132923;font:15px/1.65 Arial,sans-serif}main{max-width:810px;background:white;margin:2vh auto;border-radius:24px;overflow:hidden;box-shadow:0 8px 50px #162f2512}header{position:relative;background:#0b2625;color:white;isolation:isolate;padding:24px;overflow:hidden}header:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#031c1ff5,transparent 90%)}img{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;z-index:-2}nav,footer,.line,.opt{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}nav{direction:ltr;letter-spacing:2px;font:bold 12px Arial}nav span{background:var(--accent);color:#10231f;padding:5px 11px;border-radius:7px;letter-spacing:0}h1{font-size:clamp(26px,5vw,38px);line-height:1.3;margin:35px 0 4px}header.photo h1{margin-top:110px}button,select{cursor:pointer;font:inherit;color:inherit;background:white;border:1px solid #dce4df;padding:7px 14px;border-radius:12px}button:hover:enabled{border-color:#167461}button:disabled{cursor:default;opacity:.42}section,footer{padding:16px 24px}footer{border-top:1px solid #ddd;position:sticky;bottom:0;background:white}small{color:#546860;display:block}#media{display:flex;gap:7px;margin-top:12px;flex-wrap:wrap}#media button{color:white;background:#142923b8;border-color:#ffffff55;font-size:13px}.grid{direction:ltr;display:grid;gap:clamp(2px,1vw,9px)}.grid button{padding:0;min-width:0;aspect-ratio:1.15;border-radius:6px;font:bold clamp(10px,2.6vw,14px) Arial;background:#eff6f2;border-bottom:3px solid #acc9bb}.grid button:disabled{background:#ddd;text-decoration:line-through}.opt{width:100%;text-align:start;margin-bottom:8px;padding:14px}.opt b{font-size:17px}button[aria-pressed=true],.cta{background:var(--accent);color:#10231f;border-color:#25443b;font-weight:bold}.cta{padding:11px 18px;border:none}#items{margin:13px 0}dialog{border:none;color:inherit;padding:24px;border-radius:20px;width:min(92vw,530px)}dialog::backdrop{background:#031916aa}video,.full{width:100%;border-radius:10px;position:static;z-index:auto}#body{margin-bottom:16px}#bar{display:flex;gap:8px;flex-wrap:wrap;margin:13px 0}#bar button{font-size:13px}p{margin:8px 0}#note{font-size:13px;color:#536660}#top{margin:0 auto;max-width:810px;padding:10px 4px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap}#top:empty{display:none}@media(max-width:550px){main{margin:0;border-radius:0}section,footer,header{padding:13px}.grid button{aspect-ratio:.7}#top button{font-size:13px;padding:6px 10px}footer{font-size:14px}}
+</style>
+<div id="top"></div><main><header id="hero"><nav><b id="brand"></b><span id="badge"></span></nav><h1 id="title"></h1><div id="sub"></div><div id="media"></div></header>
+<section><div class="line"><strong id="choose"></strong><select id="filter" aria-label="Price"></select></div><div id="bar"></div><div id="items"></div><div id="note"></div></section>
+<footer><div aria-live="polite" id="summary"></div><button class="cta" id="book" disabled></button></footer></main>
+<dialog id="modal"><div id="body"></div><div class="line"><button id="close"></button><button class="cta" id="confirm"></button></div></dialog>
+<script>
+const data=/*CONFIG*/;
+const $=id=>document.getElementById(id),node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el};
+const all=Array.isArray(data)?data:[data];
+function button(text,fn){const b=node('button',text);b.onclick=fn;return b}
+if(all.length>1)all.forEach(p=>$('top').append(button(p.ar,()=>start(p))));
+function start(p){
+const tr=(ar,en)=>p.language==='ar'?ar:en;
+document.documentElement.dir=tr('rtl','ltr');document.documentElement.lang=p.language;
+document.documentElement.style.setProperty('--accent',p.color);
+document.title='ANF UI • '+p.title;
+[...$('top').children].forEach((b,i)=>b.setAttribute('aria-pressed',all[i]===p));
+$('brand').textContent='ANF   /   '+p.name;$('badge').textContent=tr('تجربة محلية','Local demo');
+$('title').textContent=p.title;$('sub').textContent=p.summary;
+$('hero').querySelector('img')?.remove();$('hero').className=p.image?'photo':'';
+function picture(){const img=node('img');img.src=p.image;img.alt=p.title;return img}
+if(p.image)$('hero').prepend(picture());
+$('media').replaceChildren();$('close').textContent=tr('إغلاق','Close');$('close').onclick=()=>$('modal').close();
+$('modal').onclose=()=>$('body').replaceChildren();
+function show(content,fn){$('body').replaceChildren(...content);$('confirm').hidden=!fn;$('confirm').onclick=fn||null;$('modal').showModal()}
+if(p.news.length)$('media').append(button(tr('آخر الأخبار','News'),()=>show(p.news.map(x=>node('p',x)))));
+if(p.image)$('media').append(button(tr('عرض الصورة','Photo'),()=>{const img=picture();img.className='full';show([img,node('small',tr('صورة توضيحية عامة','Illustration'))])}));
+if(p.video)$('media').append(button(tr('▶  مشاهدة المقطع','▶ Play'),()=>{const v=node('video');v.controls=true;v.playsInline=true;v.src=p.video;show([v,node('small',tr('مقطع تجريبي','Demo clip'))]);v.play().catch(()=>{})}));
+const grid=p.layout==='grid',money=c=>c.price+' '+p.currency;
+$('choose').textContent=p.prompt||tr('اختر العرض','Choose an offer');
+$('filter').replaceChildren(new Option(tr('كل الأسعار','Any price'),9999999999));
+for(const n of [...new Set(p.choices.map(c=>c.price))].sort((a,b)=>a-b))$('filter').add(new Option(tr('حتى ','Up to ')+n+' '+p.currency,n));
+$('bar').replaceChildren();let choice=null;
+function active(){return p.choices.filter(c=>!c.taken&&c.price<=+$('filter').value)}
+function pick(c){choice=c;draw()}
+$('bar').append(button(tr('الأقل سعرًا','Cheapest'),()=>pick(active().sort((a,b)=>a.price-b.price)[0])));
+if(p.quick)$('bar').append(button(p.quick.label,()=>{$('filter').selectedIndex=0;pick(active().find(c=>c.price<p.quick.below))}));
+$('filter').onchange=()=>pick(null);
+$('items').className=grid?'grid':'';$('items').style.gridTemplateColumns='repeat('+p.columns+',1fr)';
+function draw(){
+$('items').replaceChildren();
+for(const c of p.choices){
+ const b=button('',()=>pick(c));b.disabled=c.taken||c.price>+$('filter').value;
+ b.setAttribute('aria-pressed',c===choice);b.title=c.detail+' • '+money(c);b.setAttribute('aria-label',b.title);
+ if(grid)b.textContent=c.label;else{b.className='opt';const d=node('div');d.append(node('b',c.label),node('small',c.detail));b.append(d,node('b',c.taken?tr('غير متاح','Unavailable'):money(c)))}
+ $('items').append(b)
+}
+$('note').textContent=tr('المتاح ضمن الميزانية: ','Available: ')+active().length+(p.hint?' • '+p.hint:'');
+$('summary').replaceChildren(node('b',choice?choice.label+' • '+money(choice):tr('لم تحدد خيارًا بعد','Select an option')),node('small',tr('محاكاة فقط، بدون دفع أو طلب فعلي','Simulation only')));
+$('book').disabled=!choice;$('book').textContent=p.action;
+}
+$('confirm').textContent=tr('تأكيد المحاكاة','Confirm simulation');
+$('book').onclick=()=>{if(!choice)return;const c=choice;show([node('h2',p.action),node('p',p.title),node('p',c.detail+' • '+money(c)),node('small',tr('لن يتم خصم أي مبلغ','No charge'))],()=>{
+ c.taken=true;pick(null);$('confirm').hidden=true;$('body').replaceChildren(node('h2',tr('تمت المحاكاة بنجاح','Simulation complete')),node('p',c.label+' • '+money(c)),node('small',tr('لا يوجد حجز فعلي. أعد تحميل الصفحة للبدء من جديد.','No real booking. Reload to reset.')))
+})};draw()
+}
+start(all[0])
+</script></html>

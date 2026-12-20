@@ -1,0 +1,77 @@
+# Try ANF with ChatGPT and an interactive room finder
+
+A customer wants a meeting room for six in Riyadh. The application owns availability and price. ANF authorizes one read, `rooms.find`. ChatGPT can compare the results, and a person can select a card without making a booking.
+
+**What ran on 19 December 2026** · A real ChatGPT web conversation used a manual JSON relay. A separate automatic test used the official MCP TypeScript client over Streamable HTTP and a local browser host. The screenshots below identify each surface. Native widget rendering inside a signed-in ChatGPT workspace is still a separate acceptance check.
+
+## 1. Prepare a disposable local example
+
+Use Node.js 24 and a local checkout. Run these commands from the repository root after cloning. Leave `NODE_ENV` unset. The example needs no console setup, payment account, business credentials or API key.
+
+```sh
+npm ci --ignore-scripts
+npm run test:chatgpt
+```
+
+Expect the HTTP client and relay comparison test to pass. The server binds to loopback only. It uses sample rooms, a synthetic principal, an in-memory quota database and terminal audit events. Never connect these providers to real records.
+
+## 2. Ask ChatGPT
+
+Open a fresh conversation and send the following prompt. Use only synthetic input.
+
+> Find a meeting room in Riyadh for six people after 2 pm on 12 January 2027. This is an ANF demo with a manual tool relay. The only tool is find_rooms(city, date, minimumSeats, after), using ISO date and 24-hour local time. Reply with only the JSON tool call using name and arguments. Wait for the result before recommending a room.
+
+![ChatGPT converts six people and 2 pm into a structured room request](images/chatgpt/call.jpg)
+
+The [saved request](../examples/chatgpt/call.json) reproduces this run. A later answer can vary. Check the tool name and the four arguments before running it. Treat all model output as untrusted data.
+
+## 3. Authorize and execute
+
+Run the captured call. For a fresh model response, save just the JSON object in a temporary file outside the checkout, then pipe that file into the relay. Never paste model output as a shell command.
+
+```sh
+node examples/chatgpt/relay.mjs
+# Alternative for a fresh reply in a POSIX shell
+node examples/chatgpt/relay.mjs - < /path/to/response.json
+```
+
+The [server binding](../examples/chatgpt/rooms.mjs) checks the envelope, converts seat count to the SDK string format, discovers the scoped read and resolves the single approved alias. ANF verifies the principal again, enforces quota and city policy, then filters the catalog. You should see `authorized allow` and `outcome success` on stderr. Only the JSON on stdout goes back to ChatGPT. If the command fails, stop and inspect the inputs.
+
+## 4. Check the answer against the data
+
+Send “ANF returned ” followed by the successful JSON line and then “Recommend the cheapest fit, compare the other option, and state what was booked. This is a read-only demo. Answer in three short sentences.”
+
+![ChatGPT recommends Sidr and explicitly confirms that nothing was booked](images/chatgpt/answer.jpg)
+
+Sidr seats six at 14:30 for SAR 120. Oasis seats ten at 15:00 for SAR 180. The price difference is SAR 60. No reservation tool exists. A different price, invented room or booking claim fails this check.
+
+## 5. Test the same search over MCP
+
+```sh
+npm run demo:chatgpt
+```
+
+Open [the local preview](http://127.0.0.1:4177/). The host reads the saved arguments, discovers `find_rooms`, calls it at `/mcp`, fetches `ui://anf/rooms-v1.html` and supplies the structured result to a sandboxed iframe. This route makes no model calls. The UI uses the returned room list and computes the difference locally.
+
+![Desktop Chrome rendering of the ANF local MCP host](images/chatgpt/desktop.png)
+
+| Try this | Expected outcome |
+| --- | --- |
+| Select Oasis | SAR 60 more than Sidr. No booking made. |
+| Set the minimum to 11, then select Find rooms | No matching rooms. Old cards disappear. |
+| Choose Jeddah and search | The city policy denies the request. No results are displayed. |
+| Return to Riyadh with six seats after 14:30 | Only Oasis remains. |
+
+[Inspect the mobile capture](images/chatgpt/mobile.png) · [Browser assertions](../integration/console-chatgpt.py) · [HTTP and denial tests](../examples/chatgpt/test.mjs)
+
+Stop with Ctrl+C. If the port is busy, stop only your own previous example. A 403 can mean the wrong origin or hostname. Use the numeric loopback address. Restart a busy sample to reset its in-memory quotas.
+
+## 6. Native ChatGPT acceptance check
+
+Use an authorized workspace with developer access and a separate isolated environment. Follow the [OpenAI connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt) and [widget contract](https://developers.openai.com/plugins/build/chatgpt-ui). Use an approved private MCP tunnel or an authenticated HTTPS gateway that forwards only `/mcp` to the loopback service. Preserve the expected upstream Host and enforce origin and access restrictions at the gateway. Do not expose the preview server or console directly.
+
+1. Connect the isolated MCP endpoint and refresh its tool list. Expect only `find_rooms` with the read-only hint.
+2. Ask for the same room using ordinary language, without the manual relay instructions. Inspect the actual call and the rendered comparison. Select Oasis and check the SAR 60 difference.
+3. Confirm an unsupported city returns no data. Ask to book and verify no write occurs. Save a redacted screenshot, client version, revision and result before recording a native pass. Disconnect and remove the temporary route.
+
+For your own application, replace the sample with an authenticated, scoped backend integration. Re-review the policy digest, tenant boundaries, data handling and operational controls in [Operations](OPERATIONS.md).

@@ -1,0 +1,9 @@
+{
+  "name": "find_rooms",
+  "arguments": {
+    "city": "Riyadh",
+    "date": "2027-01-12",
+    "minimumSeats": 6,
+    "after": "14:00"
+  }
+}
