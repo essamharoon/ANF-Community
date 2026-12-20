@@ -36,46 +36,18 @@ The default [Compose service](../docker-compose.yaml) restarts unless explicitly
 
 The console uses SQLite for workspace state, sessions, permissions, agent credential digests, audit records and quota counters. There is no PostgreSQL switch in the default console. Independent replicas would disagree on state and limits. Sharing the volume over a network filesystem does not solve that problem.
 
-For a deployment without SQLite, the [hybrid SDK](HYBRID.md) lets a host supply identity, authorization, audit and quota providers. Write operations additionally need atomic claims and single-use approvals. Scaling horizontally requires consistent policy versions, shared revocation and quota enforcement, durable audit storage, readiness checks and graceful draining. Increasing the replica count of the console is unsupported.
+## Configuring the standalone gateway
 
-### Which settings control scaling?
+For an API without local persistence, deploy the [PostgreSQL gateway](GATEWAY.md) separately. Its agent credentials and reviewed host module are independent of the console. The sizing figures above do not include PostgreSQL or additional gateway workers.
 
-| Decision | Current behaviour | Recommended for a multi-replica gateway |
+| Decision | Console | Standalone gateway |
 | --- | --- | --- |
-| CPU and RAM | Operator resizes a single service | Choose a tested per-replica size |
-| Replica count | Keep the console at one | Let the platform scale between operator-defined minimum and maximum counts |
-| Concurrent work | Embedded gateway sets `maxConcurrent` to 24 | Configure the SDK host per instance and match the platform concurrency target to load tests |
-| Traffic policy | Embedded gateway uses local fixed quotas | Share a quota provider across replicas and manage tenant allowances separately from capacity |
+| Capacity | Resize one service | Set concurrency with `ANF_MAX_CONCURRENT` and budget RAM for workers |
+| Scale up and down | One instance | Enable `ANF_AUTOSCALING=true` with PostgreSQL. Bound the count using `ANF_MIN_REPLICAS` and `ANF_MAX_REPLICAS`. |
+| Traffic policy | Embedded fixed quotas | Use shared PostgreSQL quotas such as `ANF_READS_PER_AGENT_PER_MINUTE` |
+| Across machines | Unsupported | Deploy a stateless instance per container with the [Cloud Run renderer](GATEWAY.md#scale-across-machines-with-cloud-run) |
 
-Keep the default install free of required tuning. For an always-on gateway, keep at least one warm replica. Use an upper bound to limit compute spend and protect downstream services. A replica cap cannot guarantee a total bill. A fixed replica count offers predictable capacity but requires manual changes. An autoscaler adds or removes instances based on demand and takes time to react.
-
-### Optional environment settings for a custom SDK host
-
-The following example belongs in a developer's own [hybrid host module](HYBRID.md). The default console does not read these example variables. The host can read optional environment settings at startup, validate them and pass them to the SDK. Keep the policy digest and other reviewed providers in the host configuration.
-
-```js
-function positiveInteger(value, fallback) {
-  if (value === undefined || value.trim() === '') return fallback
-  if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) {
-    throw new Error('Expected a positive integer')
-  }
-  return Number(value)
-}
-const maxConcurrent = positiveInteger(process.env.ANF_MAX_CONCURRENT, 24)
-const readsPerAgent = positiveInteger(process.env.ANF_READS_PER_AGENT_PER_MINUTE, 90)
-```
-
-Pass `maxConcurrent` to `createHybrid` and apply `readsPerAgent` in the host's quota provider. Keep tenant and user limits in force. Invalid values should stop startup. A change needs a restart of the host. Configure minimum and maximum replicas in the hosting platform or its deployment template. Environment variables inside a running process cannot independently launch containers.
-
-### Cost-conscious path to automatic scaling
-
-The following is a proposed architecture. The default Compose install does not provision it.
-
-1. Keep the administration console on one instance. Publish versioned, reviewed policies to a separate agent gateway. Serve agent requests directly from the gateway so they do not pass through the console on every call.
-2. Start with read-only operations. Use one PostgreSQL database for shared grants, revocation, atomic rate limits and audit records. Bound each replica's connection pool and cap aggregate connections. Check authorization on every request and fail closed if the shared state is unavailable.
-3. Keep one gateway on existing infrastructure for steady low demand. For intermittent traffic, consider managed containers with a zero minimum if cold starts are acceptable. Budget for the database, logs, network traffic and backups even at zero replicas. Add caching or a queue only when measurements show a need.
-4. Before enabling more replicas, verify that an access revocation takes effect across instances, competing requests respect the same quota and a failed provider denies access. For writes, implement shared atomic claims, approval consumption and recovery from uncertain results before enabling retries.
-5. Test realistic bursts, sustained load and failure recovery. Track successful calls per second, p95 and p99 latency, HTTP 429 and 503 rates, database saturation and cost per successful call. Set replica limits against both the database and downstream service capacity.
+For steady low demand, start with one process on existing infrastructure. Local scaling adds workers within the same container. For intermittent traffic, Cloud Run can scale containers to zero if cold starts are acceptable. Budget for the database, logs, network traffic, backups and deployment overlap. Test sustained traffic with your own upstream services. Monitor successful calls per second, p95 and p99 latency, HTTP 429 and 503 rates, database saturation and cost per successful call.
 
 ## What ten million agent calls means
 
@@ -94,7 +66,7 @@ The [embedded gateway](../console/server.mjs) allows up to 24 concurrent operati
 | Discovery | 300 | 60 | 30 |
 | Read | 600 | 90 | 60 |
 
-The [outer HTTP guard](../console/security.mjs) also caps non-health traffic at 3,600 requests per minute per process and ordinary traffic at 360 per IP per minute. Authentication and sensitive operations have tighter limits. A larger VM cannot raise these policy ceilings.
+In the console only, the [outer HTTP guard](../console/security.mjs) also caps non-health traffic at 3,600 requests per minute per process and ordinary traffic at 360 per IP per minute. Authentication and sensitive operations have tighter limits. A larger VM cannot raise these policy ceilings.
 
 A single agent can make at most 3,888,000 reads over 43,200 full minute buckets. Ten million reads in 30 days exceeds that ceiling. Across agents the average fits within one tenant's read quota, but ten million in a day exceeds it. A quota is an upper bound, not a throughput guarantee. No ten-million-call load test was performed.
 

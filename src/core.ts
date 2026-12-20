@@ -23,9 +23,9 @@ export interface ApprovalProvider { verifyAndConsume(token: string, binding: str
 export interface AuditSink { append(event: AuditEvent): Promise<void> }
 export type Claim = { digest: string; status: 'pending' | 'done' | 'uncertain'; result?: Json };
 export interface ClaimStore {
-  acquire(scope: string, digest: string): Claim | null; // null = acquired atomically
-  release(scope: string): void;
-  finish(scope: string, status: 'done' | 'uncertain', result?: Json): void;
+  acquire(scope: string, digest: string): Claim | null | Promise<Claim | null>; // null = acquired atomically
+  release(scope: string): void | Promise<void>;
+  finish(scope: string, status: 'done' | 'uncertain', result?: Json): void | Promise<void>;
 }
 export class MemoryClaims implements ClaimStore {
   #claims = new Map<string, Claim>();
@@ -237,7 +237,7 @@ export function run(options:RuntimeOptions) {
       const inputDigest=digest(bound);
       const claimDigest=p.grantId?createHash('sha256').update(JSON.stringify([inputDigest,p.grantId])).digest('hex'):inputDigest;
       let prior:Claim|null;
-      try { prior=claims.acquire(scope,claimDigest); } catch { return fail('idempotency_unavailable'); }
+      try { prior=await claims.acquire(scope,claimDigest); } catch { return fail('idempotency_unavailable'); }
       if (prior) {
         if (prior.digest!==claimDigest) return fail('idempotency_conflict');
         if (prior.status==='done') {
@@ -247,32 +247,32 @@ export function run(options:RuntimeOptions) {
         return fail(prior.status==='uncertain'?'outcome_uncertain':'in_progress');
       }
       claimScope=scope;
-      const release=()=>{try{claims.release(scope)}catch{/* pending remains blocked */}};
+      const release=async()=>{try{await claims.release(scope)}catch{/* pending remains blocked */}};
       if (entry.rule?.approval) {
         try {
           if (!req.approval || (await approvals.verifyAndConsume(req.approval,approvalBinding(p,req.capability,bound,key)))!==true) {
-            release(); return fail('approval_required');
+            await release(); return fail('approval_required');
           }
-        } catch { release(); return fail('approval_unavailable'); }
+        } catch { await release(); return fail('approval_unavailable'); }
       }
       // Async approval may outlive access. Ask the host to recheck current grants
       // and resource ownership on the same normalized input before dispatch.
       if(strict&&authorize){
         try{
           if(await authorize(structuredClone({principal:p,capability:req.capability,effect:'write',input:bound}))!==true){
-            release();return fail('denied');
+            await release();return fail('denied');
           }
-        }catch{release();return fail('authorization_unavailable')}
+        }catch{await release();return fail('authorization_unavailable')}
       }
-      try { await event('execution_intent'); } catch { release(); return {ok:false,error:'audit_unavailable'}; }
+      try { await event('execution_intent'); } catch { await release(); return {ok:false,error:'audit_unavailable'}; }
     }
     try {
       const result=structuredClone(await entry.capability.handler(input,{body,principal:p,idempotencyKey:req.idempotencyKey}));
       await event('outcome','success');
-      if(claimScope) claims.finish(claimScope,'done',result);
+      if(claimScope) await claims.finish(claimScope,'done',result);
       return {ok:true,result:structuredClone(result)};
     } catch {
-      if(claimScope) {try{claims.finish(claimScope,'uncertain')}catch{/* pending stays blocked */}};
+      if(claimScope) {try{await claims.finish(claimScope,'uncertain')}catch{/* pending stays blocked */}};
       try { await event('outcome','failed'); } catch {}
       return {ok:false,error:claimScope?'outcome_uncertain':'execution_failed'};
     }

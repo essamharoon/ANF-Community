@@ -1,5 +1,7 @@
 # Install ANF Community and connect your first app
 
+**Need a stateless agent API?** Follow the [standalone gateway guide](GATEWAY.md) for PostgreSQL, environment settings, local worker autoscaling and Cloud Run. Use a separate resource with `/docker-compose.gateway.yaml`. The default console remains on SQLite. Switching recipes does not transfer console policies or keys.
+
 **Deploying on Coolify?** Follow the [Coolify console setup and 503 troubleshooting guide](COOLIFY.md) before creating a resource.
 
 ANF gives AI agents a controlled interface to an existing application. Choose which operations an agent can discover, which fields it can see and which changes need a person to approve them.

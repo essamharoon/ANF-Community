@@ -18,6 +18,18 @@ flowchart LR
 
 **New Coolify installation?** Use the default Docker Compose file and confirm the HTTPS domain. No manual environment variables are required. After deployment, open **Environment Variables**, find `SERVICE_PASSWORD_64_ANFCONSOLE` and click **Copy value**. Paste it into **Console access key**. If unavailable, run `anf-key` in **Terminal → console** before first sign-in. Rotate the initial key in ANF **Settings** and save the replacement privately. [Existing manual installation? Keep your original credentials and volumes.](docs/COOLIFY.md#existing-installations)
 
+## Stateless agent gateway
+
+**SQLite remains the default.** For shared agent traffic, deploy [the standalone gateway](docs/GATEWAY.md) with [gateway Compose](docker-compose.gateway.yaml). It uses the same image and a separate reviewed service module. The browser console keeps its own SQLite workspace and credentials.
+
+| Deployment | Setup |
+| --- | --- |
+| Console and embedded API | Use the default Compose file. No new settings. |
+| Single gateway | SQLite, one process, a reviewed service and policy digest |
+| Scalable gateway | Set `ANF_DATABASE_PROVIDER=postgresql`, supply `DATABASE_URL` as a secret and enable `ANF_AUTOSCALING=true`. Set `ANF_MIN_REPLICAS` and `ANF_MAX_REPLICAS` to bound scaling. |
+
+On Coolify, the gateway adjusts worker count inside one container. For horizontal scaling across machines, use the [Cloud Run renderer](docs/GATEWAY.md#scale-across-machines-with-cloud-run). PostgreSQL shares grants, revocations, rate limits, approval tokens, audit events and write claims across workers. [Setup, sample request and test results](docs/GATEWAY.md)
+
 ## Server sizing and scaling
 
 **For a small evaluation, reserve 1 vCPU and 512 MiB RAM for ANF.** This configuration passed 200 authenticated console reads across a restart. The smallest guest to pass the shorter test had 1 vCPU and 256 MiB RAM. The 128 MiB guest did not reach readiness within four minutes. Tests used a 5 GiB virtual disk with swap disabled. The full Coolify host needs additional resources for the OS, Docker, builds and other services.

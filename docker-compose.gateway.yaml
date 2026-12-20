@@ -1,0 +1,30 @@
+services:
+  gateway:
+    build: .
+    command: ["node","scripts/gateway/main.mjs"]
+    restart: unless-stopped
+    stop_grace_period: 40s
+    expose: ["8080"]
+    environment:
+      SERVICE_FQDN_GATEWAY_8080:
+      ANF_BIND: 0.0.0.0
+      ANF_HOST_MODULE: ${ANF_HOST_MODULE:-/app/scripts/gateway/example.mjs}
+      ANF_APPROVED_DIGEST: ${ANF_APPROVED_DIGEST:?Review the host and set the policy digest}
+      ANF_DATABASE_PROVIDER: ${ANF_DATABASE_PROVIDER:-sqlite}
+      DATABASE_URL: ${DATABASE_URL:-}
+      ANF_AUTOSCALING: ${ANF_AUTOSCALING:-false}
+      ANF_MIN_REPLICAS: ${ANF_MIN_REPLICAS:-1}
+      ANF_MAX_REPLICAS: ${ANF_MAX_REPLICAS:-}
+      ANF_MAX_CONCURRENT: ${ANF_MAX_CONCURRENT:-24}
+      ANF_SCALE_DOWN_SECONDS: ${ANF_SCALE_DOWN_SECONDS:-60}
+      ANF_DB_POOL_SIZE: ${ANF_DB_POOL_SIZE:-5}
+      ANF_READS_PER_AGENT_PER_MINUTE: ${ANF_READS_PER_AGENT_PER_MINUTE:-90}
+      ANF_READS_PER_TENANT_PER_MINUTE: ${ANF_READS_PER_TENANT_PER_MINUTE:-600}
+      ANF_READS_PER_USER_PER_MINUTE: ${ANF_READS_PER_USER_PER_MINUTE:-60}
+      ANF_WRITES_PER_TENANT_PER_MINUTE: ${ANF_WRITES_PER_TENANT_PER_MINUTE:-1}
+      ANF_WRITES_PER_AGENT_PER_MINUTE: ${ANF_WRITES_PER_AGENT_PER_MINUTE:-1}
+      ANF_WRITES_PER_USER_PER_MINUTE: ${ANF_WRITES_PER_USER_PER_MINUTE:-1}
+    volumes:
+      - gateway-data:/data
+volumes:
+  gateway-data: {}
