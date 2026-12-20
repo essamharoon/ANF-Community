@@ -1,0 +1,51 @@
+services:
+  console:
+    build: .
+    command: ["node", "scripts/coolify.mjs", "--auto"]
+    expose:
+      - "8080"
+    environment:
+      # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
+      SERVICE_FQDN_CONSOLE_8080:
+      ANF_CONSOLE_ORIGIN: ${ANF_CONSOLE_ORIGIN:-}
+      ANF_CONSOLE_ACCESS_KEY: ${SERVICE_PASSWORD_64_ANFCONSOLE}
+      ANF_DATABASE_PROVIDER: postgresql
+      DATABASE_URL: ${DATABASE_URL:?Set the shared PostgreSQL URL}
+      ANF_SYNC: console
+      ANF_SYNC_KEY: ${SERVICE_PASSWORD_64_ANFSYNC}
+      ANF_GATEWAY_ORIGIN: ${SERVICE_URL_GATEWAY_8080}
+      ANF_PUBLIC_GATEWAY: ${ANF_PUBLIC_GATEWAY:-}
+    volumes:
+      - data:/data
+      - vault:/vault
+      - snapshots:/snapshots
+    restart: unless-stopped
+    stop_grace_period: 45s
+
+  gateway:
+    build: .
+    command: ["node","scripts/gateway/main.mjs"]
+    restart: unless-stopped
+    stop_grace_period: 40s
+    expose: ["8080"]
+    environment:
+      SERVICE_FQDN_GATEWAY_8080:
+      ANF_BIND: 0.0.0.0
+      ANF_DATABASE_PROVIDER: postgresql
+      DATABASE_URL: ${DATABASE_URL:?Set the shared PostgreSQL URL}
+      ANF_SYNC: console
+      ANF_SYNC_KEY: ${SERVICE_PASSWORD_64_ANFSYNC}
+      ANF_AUTOSCALING: ${ANF_AUTOSCALING:-true}
+      ANF_MIN_REPLICAS: ${ANF_MIN_REPLICAS:-1}
+      ANF_MAX_REPLICAS: ${ANF_MAX_REPLICAS:-}
+      ANF_MAX_CONCURRENT: ${ANF_MAX_CONCURRENT:-24}
+      ANF_SCALE_DOWN_SECONDS: ${ANF_SCALE_DOWN_SECONDS:-60}
+      ANF_DB_POOL_SIZE: ${ANF_DB_POOL_SIZE:-5}
+      ANF_READS_PER_AGENT_PER_MINUTE: ${ANF_READS_PER_AGENT_PER_MINUTE:-90}
+      ANF_READS_PER_TENANT_PER_MINUTE: ${ANF_READS_PER_TENANT_PER_MINUTE:-600}
+      ANF_READS_PER_USER_PER_MINUTE: ${ANF_READS_PER_USER_PER_MINUTE:-60}
+
+volumes:
+  data: {}
+  vault: {}
+  snapshots: {}

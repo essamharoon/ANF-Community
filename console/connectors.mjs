@@ -56,8 +56,8 @@ export async function sendJSON(url,{headers={},method='GET',body,active=()=>true
   const answers=await resolver.resolve4(url.hostname+'.')
   check(answers.length&&answers.every(publicAddress))
   signal.throwIfAborted()
+  check(await active(),'Authorization changed')
   return new Promise((resolve,reject)=>{
-    check(active(),'Authorization changed')
     const req=request({method,hostname:answers[0],servername:url.hostname,agent:false,signal,maxHeaderSize:16384,
       path:url.pathname+url.search,headers:{...headers,...(payload?{'Content-Type':'application/json','Content-Length':payload.length}:{}),Host:url.hostname,Accept:'application/json','Accept-Encoding':'identity','User-Agent':'ANF-Public-Reader/1'}},res=>{
       const chunks=[]

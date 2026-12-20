@@ -18,17 +18,19 @@ flowchart LR
 
 **New Coolify installation?** Use the default Docker Compose file and confirm the HTTPS domain. No manual environment variables are required. After deployment, open **Environment Variables**, find `SERVICE_PASSWORD_64_ANFCONSOLE` and click **Copy value**. Paste it into **Console access key**. If unavailable, run `anf-key` in **Terminal → console** before first sign-in. Rotate the initial key in ANF **Settings** and save the replacement privately. [Existing manual installation? Keep your original credentials and volumes.](docs/COOLIFY.md#existing-installations)
 
-## Stateless agent gateway
+## Configure once and scale the agent gateway
 
-**SQLite remains the default.** For shared agent traffic, deploy [the standalone gateway](docs/GATEWAY.md) with [gateway Compose](docker-compose.gateway.yaml). It uses the same image and a separate reviewed service module. The browser console keeps its own SQLite workspace and credentials.
+**Publish a read or revoke an agent key in the console once.** With [combined Compose](docker-compose.synced.yaml), every stateless gateway worker checks the latest published revision in PostgreSQL. New workers pick it up automatically. The console keeps its private workspace in SQLite.
 
-| Deployment | Setup |
-| --- | --- |
-| Console and embedded API | Use the default Compose file. No new settings. |
-| Single gateway | SQLite, one process, a reviewed service and policy digest |
-| Scalable gateway | Set `ANF_DATABASE_PROVIDER=postgresql`, supply `DATABASE_URL` as a secret and enable `ANF_AUTOSCALING=true`. Set `ANF_MIN_REPLICAS` and `ANF_MAX_REPLICAS` to bound scaling. |
+| Goal | Coolify Compose file | Setup |
+| --- | --- | --- |
+| Start small with the console and embedded API | [Default](docker-compose.yaml) | Single instance, SQLite, no manual variables |
+| Manage scalable read access in the console | [Synced](docker-compose.synced.yaml) | Enter one PostgreSQL `DATABASE_URL`, confirm two HTTPS domains and deploy. Coolify generates the keys. |
+| Run custom gateway code independently | [Standalone](docker-compose.gateway.yaml) | Supply a reviewed module, policy digest and separate grants |
 
-On Coolify, the gateway adjusts worker count inside one container. For horizontal scaling across machines, use the [Cloud Run renderer](docs/GATEWAY.md#scale-across-machines-with-cloud-run). PostgreSQL shares grants, revocations, rate limits, approval tokens, audit events and write claims across workers. [Setup, sample request and test results](docs/GATEWAY.md)
+[Set up automatic sync](docs/SYNC.md) · [Manage standalone services](docs/GATEWAY.md) · [Scale across machines](docs/GATEWAY.md#scale-across-machines-with-cloud-run)
+
+The synced recipe scales from one to five gateway workers inside a container by default. Adjust `ANF_MIN_REPLICAS` and `ANF_MAX_REPLICAS` to fit your server. Run one console. Owner-only workflows and writes stay there.
 
 ## Server sizing and scaling
 

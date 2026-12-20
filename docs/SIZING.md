@@ -36,6 +36,10 @@ The default [Compose service](../docker-compose.yaml) restarts unless explicitly
 
 The console uses SQLite for workspace state, sessions, permissions, agent credential digests, audit records and quota counters. There is no PostgreSQL switch in the default console. Independent replicas would disagree on state and limits. Sharing the volume over a network filesystem does not solve that problem.
 
+## Scaling reads managed by the console
+
+Use [combined Compose](SYNC.md) for a single SQLite console and stateless gateway workers sharing PostgreSQL. The console benchmark excludes gateway workers and PostgreSQL. Budget separately for each worker and its connection pool. Load test the published reads with representative response sizes, database latency and peak traffic.
+
 ## Configuring the standalone gateway
 
 For an API without local persistence, deploy the [PostgreSQL gateway](GATEWAY.md) separately. Its agent credentials and reviewed host module are independent of the console. The sizing figures above do not include PostgreSQL or additional gateway workers.

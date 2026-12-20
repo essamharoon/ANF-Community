@@ -1,6 +1,6 @@
 # Install the ANF Community console on Coolify
 
-**Need a stateless agent API?** Follow the [standalone gateway guide](GATEWAY.md) for PostgreSQL, environment settings, local worker autoscaling and Cloud Run. Use a separate resource with `/docker-compose.gateway.yaml`. The default console remains on SQLite. Switching recipes does not transfer console policies or keys.
+**Want to scale agent reads?** Use [automatic console sync](SYNC.md) with `/docker-compose.synced.yaml`. Set the PostgreSQL URL once, confirm separate console and gateway HTTPS domains and manage reads and keys in the console. The [standalone gateway](GATEWAY.md) is for independently managed host code and grants.
 
 Choose this path for a new, single-instance evaluation console with a browser sign-in. The Dockerfile runs the console and its embedded API. It does not install a ChatGPT app or enable purchases. The five-minute local demo uses a different launcher.
 

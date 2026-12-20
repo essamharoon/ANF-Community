@@ -92,20 +92,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
   }
   function compile(plan){
     const end=plan.steps.at(-1)
-    const capabilities={run:{fields:fields(plan.inputs,'key'),effect:'read',description:plan.title,async handler(input,ctx){
-      for(const f of plan.inputs)validateValue(f,input[f.key])
-      const results=[]
-      for(const step of plan.steps){
-        const req=resolveStep(plan,step,input,results)
-        if(step.method==='POST'){
-          check(ctx.principal.agentId===owner)
-          return {results,preview:{method:'POST',url:req.url.href,body:req.body},values:req.values}
-        }
-        results.push(await call(plan,step,req,ctx))
-      }
-      return ctx.principal.agentId===owner?{results}:results.at(-1)
-    }}}
-    const rules={run:{scopes:[readId(plan)],delegatedUser:!plan.share}}
+    const {capabilities,rules}=readDefinition(plan,call)
     if(plan.write){
       capabilities.commit={fields:fields(end.args,'name'),description:plan.title+' · approved submission',effect:'write',async handler(input,ctx){
         const body={}
@@ -217,5 +204,53 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       return outcome
     })
   }
-  return {install,compile,permits,verify,claims,approvals,clean}
+  async function sharedReads(){
+    const result=[]
+    for(const plan of plans()){
+      if(!plan.share||plan.write||plan.draft==='sandbox'||!destinations.allows(plan.base))continue
+      const credential=plan.auth==='none'?null:await unseal(plan,keyFile,read('flowsecrets',{})[plan.id])
+      result.push({plan,credential})
+    }
+    return result
+  }
+  return {install,compile,permits,verify,claims,approvals,clean,sharedReads}
+}
+
+function readDefinition(plan,call){
+  const capabilities={run:{fields:fields(plan.inputs,'key'),effect:'read',description:plan.title,async handler(input,ctx){
+      for(const f of plan.inputs)validateValue(f,input[f.key])
+      const results=[]
+      for(const step of plan.steps){
+        const req=resolveStep(plan,step,input,results)
+        if(step.method==='POST'){
+          check(ctx.principal.agentId===owner)
+          return {results,preview:{method:'POST',url:req.url.href,body:req.body},values:req.values}
+        }
+        results.push(await call(plan,step,req,ctx))
+      }
+      return ctx.principal.agentId===owner?{results}:results.at(-1)
+    }}}
+  const rules={run:{scopes:[readId(plan)],delegatedUser:!plan.share}}
+  return {capabilities,rules}
+}
+
+// Only the explicitly shared GET projection crosses the workspace boundary.
+export function sharedRead({plan,credential},guard,valid,send=sendJSON){
+  check(plan.share&&!plan.write&&plan.draft!=='sandbox'&&plan.steps.every(s=>s.method==='GET'))
+  const {capabilities,rules}=readDefinition(plan,async(_,step,request,ctx)=>{
+    const headers={}
+    if(step.auth!=='none'){
+      check(credential)
+      if(step.auth==='bearer')headers.Authorization='Bearer '+credential
+      else headers['X-API-Key']=credential
+    }
+    check(new URL(request.url).origin===new URL(plan.base).origin && await valid())
+    const data=await send(request.url,{headers,active:valid})
+    check(await valid())
+    if(credential)check(!JSON.stringify(data).includes(JSON.stringify(credential).slice(1,-1)))
+    const projected=projectResult(data,step)
+    guard(projected.rows,ctx.principal.agentId,'workflow output')
+    return projected
+  })
+  return {...setPermissions(defineService({id:name(plan),capabilities}),rules),planDigest:digest(plan)}
 }

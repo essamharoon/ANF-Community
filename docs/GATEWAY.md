@@ -1,5 +1,7 @@
 # Standalone agent gateway
 
+**Using the console to publish reads and issue keys?** Follow the [automatic sync guide](SYNC.md). The module, digest and CLI grants below apply only to standalone deployments.
+
 Choose the [default console](COOLIFY.md) for the browser UI, SQLite and a single instance. Choose [gateway Compose](../docker-compose.gateway.yaml) for a separate HTTP service that can use SQLite or PostgreSQL. Both use the same image. The gateway serves `/v1/capabilities`, `/v1/tools/:format`, `/v1/invoke`, `/health/live` and `/health/ready`. It has no browser login.
 
 **Installation boundary.** The standalone gateway uses its own reviewed service module, policy pin, agent grants and database. It does not automatically import the console's connectors, grants, sessions or history. The console and its embedded API remain single-instance. Keep their volumes intact. Changing database provider selects a different store and does not migrate any data.

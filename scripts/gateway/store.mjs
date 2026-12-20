@@ -1,6 +1,7 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {SqliteQuota} from '../../src/quota.ts'
 import {approvalBinding} from '../../src/core.ts'
+import {syncMode} from './sync.mjs'
 import {config} from './config.mjs'
 
 const hash=value=>createHash('sha256').update(value).digest('hex')
@@ -46,7 +47,8 @@ function sharedQuota(pool,limits){
 export async function openStore(env=process.env) {
   const {provider,pool:poolSize,limits}=config(env)
   const policy=env.ANF_APPROVED_DIGEST
-  if(!/^[a-f0-9]{64}$/.test(policy??''))throw Error('Missing ANF_APPROVED_DIGEST')
+  const linked=syncMode(env)
+  if(!linked && !/^[a-f0-9]{64}$/.test(policy??''))throw Error('Missing ANF_APPROVED_DIGEST')
   let query,close,quota
   if(provider==='postgresql'){
     const url=env.DATABASE_URL
@@ -73,6 +75,10 @@ export async function openStore(env=process.env) {
     quota=new SqliteQuota(file,limits)
     close=()=>{quota.close();db.close()}
   }
+  const audit={async append(event){
+    await query('INSERT INTO anf_audit(id,at_ms,event) VALUES($1,$2,$3)',[event.id,Date.now(),JSON.stringify(event)])
+  }}
+  if(linked)return {syncQuery:query,quota,close,audit}
   const now=provider==='postgresql'?'floor(extract(epoch from clock_timestamp())*1000)':"CAST(unixepoch('subsec')*1000 AS INTEGER)"
   async function grant(token){
     const [row]=await query('SELECT id,principal FROM anf_grants WHERE token=$1 AND policy=$2 AND expires>'+now,[hash(token),policy])
@@ -107,9 +113,7 @@ export async function openStore(env=process.env) {
     approvals:{async verifyAndConsume(token,binding){
       return (await query('DELETE FROM anf_approvals WHERE token=$1 AND binding=$2 AND expires>'+now+' RETURNING token',[hash(token),hash(binding)])).length===1
     }},
-    audit:{async append(event){
-      await query('INSERT INTO anf_audit(id,at_ms,event) VALUES($1,$2,$3)',[event.id,Date.now(),JSON.stringify(event)])
-    }},
+    audit,
     claims:{
       async acquire(scope,digest){
         const inserted=await query("INSERT INTO anf_claims(scope,digest,status) VALUES($1,$2,'pending') ON CONFLICT(scope) DO NOTHING RETURNING scope",[scope,digest])

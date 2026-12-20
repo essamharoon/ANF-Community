@@ -144,8 +144,8 @@ function agents(){
  return title('Give each server-side client its own revocable key.',button('new','Create agent','plus','primary'))+
  `<div class="panel">${head('Registered agents')}${state.agents.map(a=>`<div class="item">${info(a.name,names(a.permissions)+' · '+(a.revoked?'Revoked '+when(a.revoked):'Expires '+when(a.expires))+' AST')}${active(a)?badge('Active','good')+button('revoke','Revoke',null,'warn',a.id):badge(a.revoked?'Revoked':'Expired')}</div>`).join('')||blank('No agents registered','Create a scoped credential to connect your first agent.',button('new','Create agent','plus'))}</div>
  <div class="panel pad stack"><h2>Connect an agent</h2><p>Run these commands on a trusted server with the key stored in ANF_KEY. The browser console has a separate owner session.</p>
- <pre>curl -H "Authorization: Bearer $ANF_KEY" ${esc(location.origin)}/v1/capabilities
-curl -H "Authorization: Bearer $ANF_KEY" -H "Content-Type: application/json" -d @request.json ${esc(location.origin)}/v1/invoke</pre>
+ <pre>curl -H "Authorization: Bearer $ANF_KEY" ${esc(state.gatewayOrigin||location.origin)}/v1/capabilities
+curl -H "Authorization: Bearer $ANF_KEY" -H "Content-Type: application/json" -d @request.json ${esc(state.gatewayOrigin||location.origin)}/v1/invoke</pre>
  <small>Create request.json with a capability ID and an input object matching that agent’s discovery response.</small>${link('models','Get AI tool definitions')}</div>`
 }
 function models(){
@@ -167,7 +167,7 @@ function setupModels(){
  let revision=0
  node.onchange=()=>{
    revision++;save.disabled=true;output.hidden=true
-   $('#discovery').textContent='curl -H "Authorization: Bearer $ANF_KEY" '+location.origin+'/v1/tools/'+format.value
+   $('#discovery').textContent='curl -H "Authorization: Bearer $ANF_KEY" '+(state.gatewayOrigin||location.origin)+'/v1/tools/'+format.value
  }
  node.onchange()
  $('#generate').onclick=ev=>busy(ev.currentTarget,async()=>{
@@ -320,7 +320,8 @@ function settings(){
  return title('Workspace security and deployment information.')+releasePanel()+protection()+
  `<div class="panel">${head('ANF Community')}
  <div class="item">${info('ANF SDK · 1.0.0-rc.4','Embedded runtime with server-to-server REST access')}</div>
- <div class="item">${info('Gateway endpoint',location.origin+'/v1')}</div>
+ <div class="item">${info('Gateway endpoint',(state.gatewayOrigin||location.origin)+'/v1')}</div>
+ ${state.gatewayOrigin?'<div class="item">'+info('Gateway policy',state.syncHealthy?'Published to PostgreSQL':'Sync unavailable')+'</div>':''}
  <div class="item">${info('Console access','Scoped agent reads and owner-approved workflow submissions.')}</div></div>`
 }
 function workflows(){
