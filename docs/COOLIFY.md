@@ -2,7 +2,23 @@
 
 Choose this path for a new, single-instance evaluation console with a browser sign-in. The Dockerfile runs the console and its embedded API. It does not install a ChatGPT app or enable purchases. The five-minute local demo uses a different launcher.
 
-## Choose the right resource
+## New install with Docker Compose
+
+1. In Coolify choose **Public Repository** and check `https://github.com/essamharoon/ANF-Community.git`. Use `main`, **Docker Compose**, base directory `/` and Compose location `/docker-compose.yaml`. Select Compose manually if Smart Scan suggests Dockerfile. The file creates three persistent volumes and uses the Dockerfile's readiness check. Keep one replica. Avoid overlapping deployments.
+2. Assign the **console** service one unused HTTPS domain pointed at your server. For example, use `https://console.example.org:8080` in Coolify's service domain field to route to internal port 8080. Visitors use `https://console.example.org`. Leave host port mappings empty.
+3. On your own computer with Git and Node.js 24, run the following once for a **new workspace**. Replace the example with the browser origin. Omit `--revel` to disable the optional demo.
+
+```sh
+git clone https://github.com/essamharoon/ANF-Community.git
+cd ANF-Community
+node scripts/setup-coolify.mjs https://console.example.org --revel
+```
+
+4. Save the owner key in your password manager. Copy only the four configuration lines into **Environment Variables** in Coolify. Keep the digest secret and use runtime values only. Save and [verify the deployment](#verify-the-deployment). Set `ANF_INITIALIZE=0` after the first successful startup. Keep the same owner key, digest, project and volumes for redeployments.
+
+**Already using Dockerfile?** You can use the same helper for a fresh install and add the volumes manually below. Switching build packs can select different storage. Preserve any existing workspace and backups. Never enable initialization to recover missing data.
+
+## Manual Dockerfile setup
 
 1. Choose **Public Repository**, enter `https://github.com/essamharoon/ANF-Community.git` and click **Check Repository**. Leave the default branch at `main`, even if the field is locked. Coolify can detect the root `Dockerfile` there. If you previously scanned the repository, click **Scan Again**. Confirm **Dockerfile** as the build pack, base directory `/` and file `/Dockerfile`. Leave build and start commands empty. The RC4 tag predates this Dockerfile.
 2. Set **Ports Exposes** to `8080`. Use a dedicated HTTPS hostname pointing at the Coolify server. Give it to only one resource. If another app already has that hostname, test on a separate hostname first. Keep host port mappings empty.
@@ -38,6 +54,7 @@ A recorded installation on 20 December 2026 selected the standalone gateway repo
 
 | What you see | What to do |
 | --- | --- |
+| `Set ANF_CONSOLE_ORIGIN` followed by an unhealthy container and rollback | The image built successfully. Set the runtime variable to the browser's HTTPS origin without a path, trailing slash or internal port. Check the digest and mounts before retrying. The image uses Node for health checks, so a generic curl/wget warning can be ignored for this error. |
 | Smart Scan shows “No Dockerfile or Compose file found” | Check that the repository is ANF-Community on `main` and the base directory is `/`. Refresh the repository scan. If it still suggests Railpack, choose **Dockerfile** manually and specify `/Dockerfile`. |
 | `No such container` immediately after `docker rm -f` | If the helper then starts and the build continues, this was cleanup of an absent helper. Look for the first subsequent failure. |
 | Kernel memory swappiness warning | This alone does not establish a startup failure. Check the runtime logs and health status. |
