@@ -1,8 +1,41 @@
 # ANF · Agent Native Framework
 
-**[Community release candidate 1.0.0-rc.3](docs/RELEASE.md)** · [Source and SDK checks](docs/RELEASE.md#verify-the-sdk)
+**Give AI agents a way to use your app or website. Start a local Agent Channel in five minutes.**
 
-**Make your website or app ready for AI agents.** Give an assistant a controlled way to discover services, read approved data and request actions through your existing backend.
+ANF is the framework. An **Agent Channel** is the interface you build with it, alongside your website and mobile app. All three can call the same business services. Your backend keeps control of prices, inventory and orders.
+
+```mermaid
+flowchart LR
+    People --> Web[Website] --> API[Existing business services]
+    People --> Mobile[Mobile app] --> API
+    Agent[AI agent] -->|Approved MCP calls| Channel[Agent Channel built with ANF] --> API
+    Crawler[Directory crawler] -->|Read public manifest| Channel
+    Crawler -->|Check issuer and scope| Index[Search index]
+    Agent -->|Find a service| Index
+```
+
+## Five-minute installation
+
+With Git and **Node.js 24** installed, run these commands in a terminal.
+
+```sh
+git clone https://github.com/essamharoon/ANF-Community.git
+cd ANF-Community
+npm ci --ignore-scripts
+npm run channel
+```
+
+The example imports a ticketing API, exposes one public price lookup and starts an MCP server. A test agent searches in Arabic, rejects a copied listing and reads a price of **SAR 85**. Purchases stay disabled.
+
+- Open the [local channel manifest](http://127.0.0.1:4180/.well-known/anf.json) to see what a crawler reads.
+- Connect a Streamable HTTP MCP client to `http://127.0.0.1:4180/mcp` and call `boxoffice.prices` with `{"input":{}}`.
+- Press Ctrl+C to stop. [Connect your own service](docs/AGENT-CHANNEL.md#connect-your-own-service) or [see how discovery and trust work](docs/AGENT-CHANNEL.md#how-discovery-works).
+
+Five minutes is a local setup target. The example uses synthetic data and a simulated issuer. Public discovery requires an HTTPS deployment, a trusted issuer and a directory connected to the agent. Installing ANF alone does not enroll your business in ChatGPT or other AI platforms.
+
+**Use the main branch for Agent Channels.** The [RC3 release](docs/RELEASE.md) predates this feature.
+
+## Explore ANF Community
 
 [Try ChatGPT + UI](docs/CHATGPT.md) · [Install with screenshots](docs/INSTALL.md) · [Install with a coding agent](docs/AI-INSTALL.md) · [Explore the ten modules](docs/COMMUNITY-MODULES.md) · [Operations](docs/OPERATIONS.md)
 

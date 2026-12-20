@@ -1,0 +1,8 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Box office", "version": "1"},
+  "paths": {
+    "/prices": {"get": {"operationId": "prices", "summary": "List public match prices", "responses": {"200": {"description": "Prices"}}}},
+    "/orders": {"post": {"operationId": "buy", "responses": {"201": {"description": "Order"}}}}
+  }
+}

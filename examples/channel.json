@@ -1,0 +1,10 @@
+{
+  "service": "boxoffice",
+  "reads": ["prices"],
+  "profile": {
+    "domain": "tickets.example.org",
+    "name": "City Box Office",
+    "description": "Football tickets تذاكر",
+    "scope": "City Cup 2027"
+  }
+}

@@ -7,6 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "channel": "node scripts/channel.mjs",
+    "test:channel": "node examples/agent-channel.ts",
     "community": "node console/boot.mjs --local",
     "demo:apps": "node src/cli.ts demo",
     "community:check": "node scripts/community.mjs --check",

@@ -35,9 +35,20 @@ async function preview(){
   }finally{await client.close();await server.close()}
 }
 const [cmd,file,folder]=process.argv.slice(2);
-const usage='anf demo | anf crawl-review export.jsonl domain | anf draft-card domain card.json metadata.json | anf probe | anf init [openapi.json] [new-directory] | anf plan openapi.json | anf inspect [directory] | anf dashboard [directory] [output.html]';
+const usage='anf channel-plan openapi.json selection.json | anf channels sources.json [query] | anf channel-mcp sources.json | anf demo | anf crawl-review export.jsonl domain | anf draft-card domain card.json metadata.json | anf probe | anf init [openapi.json] [new-directory] | anf plan openapi.json | anf inspect [directory] | anf dashboard [directory] [output.html]';
 try{
   if(cmd==='demo')await (await import('./showcase.ts')).startShowcase();
+  else if(cmd==='channel-plan'&&file&&folder){
+    print((await import('./channel.ts')).planChannel(read(file),read(folder)));
+  }else if(cmd==='channels'&&file){
+    const index=await (await import('./channel-index.ts')).crawlChannels(read(file));
+    print({channels:index.search(folder??'*'),rejected:index.rejected});
+    if(index.rejected.length)process.exitCode=1;
+  }else if(cmd==='channel-mcp'&&file){
+    const {StdioServerTransport}=await import('@modelcontextprotocol/sdk/server/stdio.js');
+    const server=(await import('./channel-index.ts')).channelDirectory(()=>read(file));
+    await server.connect(new StdioServerTransport());
+  }
   else if(cmd==='crawl-review'&&file&&folder)print(reviewCrawl(file,folder));
   else if(cmd==='draft-card'&&file&&folder&&process.argv[5])print(reviewCard(file,read(folder),read(process.argv[5])));
   else if(cmd==='probe')await startProbe();

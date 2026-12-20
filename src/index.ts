@@ -31,3 +31,5 @@ export * from './directory.ts';
 export * from './discovery.ts';
 export * from './showcase.ts';
 export * from './crawler.ts';
+export * from './channel.ts';
+export * from './channel-index.ts';
