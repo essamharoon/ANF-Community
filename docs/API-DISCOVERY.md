@@ -12,6 +12,26 @@ Start on **Overview → Start with your website** after the first sign-in. In an
 
 Discovery never approves an origin, publishes permissions, creates a key or registers an app with an AI platform. A link to an API provides no proof of a seller's authority.
 
+## From first sign-in to an approved API origin
+
+This walkthrough uses a private, read-only ticket search as an example. Follow the same steps with your own website and API host. The optional demo adapter can stay off.
+
+1. **Secure the owner account.** After [first sign-in on Coolify](COOLIFY.md#new-install-with-docker-compose), open **Settings → Owner security**. Rotate the initial key, save its replacement and select **Set up MFA**. For 1Password, paste **Copy setup URL for 1Password** into one **One-Time Password** field. Verify a six-digit code, save the recovery codes separately and check a second sign-in. [Authenticator help](OPERATIONS.md#pair-or-replace-an-authenticator).
+2. **Discover the API.** Enter the website under **Overview → Start with your website** and click **Discover API**. If you already see **Private draft**, continue with that draft. The empty discovery box above it is for another import. If discovery times out on Coolify, [check automatic HTTPS routing](COOLIFY.md#automatic-https-routing).
+3. **Identify the correct address.** In the draft, compare the website, specification and API base. Verify the destination belongs to your provider. This example used the following addresses.
+
+| Where to use it | Example value |
+| --- | --- |
+| Website entered for discovery | `revel.eh4.me` |
+| Specification ANF found | `https://revel-api.eh4.me/api/openapi.json` |
+| Exact HTTPS origin to approve | `https://revel-api.eh4.me` |
+
+4. **Approve the destination.** Click **Modules → Security** in the draft. Under **Approved API origins**, look for the exact origin. If missing, enter the HTTPS scheme and hostname in **Exact HTTPS origin**, omitting any path, then click **Approve origin**. If the console says origins are fixed, the deployment administrator controls the allowlist.
+5. **Confirm the change.** Verify the displayed origin and that `allow` is `true`. Enter your current console access key and a fresh authenticator or recovery code. Check **I reviewed and approve this exact change** and click **Change approved API origins**. Look for **Change recorded** and the origin listed with a **Block** button. This permits reviewed integrations to contact that host, including sending configured credentials. No agent has gained access.
+6. **Find the intended read.** Return to **API importer**, select the saved application and click **Review all operations**. In **Filter operations**, enter the resource path, such as `/api/events/`. Check the method, path and status. The first dropdown entry, such as `GET /api/version`, is only a default selection. Leave it alone unless it is the read you intend to expose.
+
+At this point the application should still be a **Private draft**. In the example, 581 operations were found, 10 were public GET candidates and 145 were workflow candidates. The counts can overlap. The event listing declared authentication in the specification. If the intended read says **Requires security review** or **Workflows**, verify its access requirements with the provider before proceeding. Do not remove security declarations to make it appear in the public GET list. Keep booking and payment operations out of a read-only test.
+
 ## Make a website discoverable
 
 Advertise a machine-readable description in the page head. Relative URLs resolve against the final website URL.

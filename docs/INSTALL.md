@@ -67,6 +67,8 @@ You should see **Start with your website** and zero published reads. If you see 
 
 To connect your own website, enter its URL and choose **Discover API**. Check the private draft under **API importer**. If discovery fails, paste the direct specification URL or choose **Upload OpenAPI JSON instead**. [See how ANF finds an API and what it checks](API-DISCOVERY.md). You can skip discovery for the offline simulation below.
 
+Already see **Private draft**? [Approve the API origin and find your first read](API-DISCOVERY.md#from-first-sign-in-to-an-approved-api-origin). You can continue with the saved draft without repeating discovery.
+
 **Stop and restart.** Press Ctrl+C in the terminal, then run `npm run community` from the same checkout. Use the same owner key, or its replacement if you rotated it. ANF retains the database and an initial key digest under `~/.anf/community`. On Windows this is under your user profile. Keep the entire directory private and outside Git. The launcher cannot display the key again.
 
 To select a different workspace before first launch, set `ANF_HOME` to a new private directory. Use `export ANF_HOME="$HOME/.anf/demo"` in a POSIX shell or `$env:ANF_HOME = "$HOME\.anf\demo"` in PowerShell. Set it again when you return to that workspace.
