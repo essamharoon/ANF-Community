@@ -6,23 +6,25 @@ Choose this path for a new, single-instance evaluation console with a browser si
 
 1. In Coolify choose **Public Repository** and check `https://github.com/essamharoon/ANF-Community.git`. Use `main`, **Docker Compose**, base directory `/` and Compose location `/docker-compose.yaml`. Select Compose manually if Smart Scan suggests Dockerfile. The file creates three persistent volumes and uses the Dockerfile's readiness check. Keep one replica. Avoid overlapping deployments.
 2. Check **Public access**. Current Coolify Compose parsers use `SERVICE_FQDN_CONSOLE_8080` to suggest a unique domain routed to the console. Keep the generated address or edit it to use your own hostname. **Use HTTPS before deploying.** If the suggestion starts with `http://`, change it to `https://` and confirm DNS points to your Coolify proxy and a certificate can be issued. Leave host port mappings empty.
-3. Save and **Deploy**. Leave **Environment Variables** alone. The default Compose recipe needs no manual variables. It initializes a workspace only when all three mounted directories are empty. It starts with no connected application.
-4. Open **ANF Community → Terminal**, select the **console** container and connect to a private shell. Run
+3. Save and **Deploy**. No manual environment variables are required. ANF initializes a new workspace only when all three mounted directories are empty. Wait for **Healthy**.
+4. In the application's **Environment Variables**, find `SERVICE_PASSWORD_64_ANFCONSOLE` in the production variables and click **Copy value**. Use the actual 64-character value. The name `ANF_CONSOLE_ACCESS_KEY` is the container mapping.
+5. Save the key privately. Open the HTTPS domain and paste it into **Console access key**. Leave the authenticator field blank on first sign-in. Under **Settings**, enroll an authenticator, store recovery codes and rotate the initial key. Save the replacement in a password manager. [Verify the deployment](#verify-the-deployment).
+
+### Where is the console access key?
+
+Coolify generates `SERVICE_PASSWORD_64_ANFCONSOLE` when it parses the default Compose file. ANF uses it only to create a fresh workspace. Coolify retains the initial value in its configuration and the container environment. Restrict access to both. **Rotation in ANF invalidates the initial key.** The Coolify field still shows the original value and will not show the replacement. Editing or regenerating the variable cannot reset an existing owner's key.
+
+If the variable is missing, locked or unavailable, open **Terminal → console** in Coolify before the first successful sign-in. In a private interactive shell run
 
 ```sh
 anf-key
 ```
 
-5. Save the 64-character **Console access key** in your password manager **before signing in**. Open the HTTPS domain, paste the key, leave the authenticator field blank on first login and sign in. Enroll an authenticator in **Settings** and store the recovery codes privately. [Verify the deployment](#verify-the-deployment).
-
-### Where is the console access key?
-
-ANF creates a random, unique key on the server. Only trusted administrators should have terminal or volume access. The key is absent from application logs and Coolify environment variables. Use an interactive terminal without recording or screen sharing. Close it after saving the key. From the Docker host you can also use `docker exec -it <console-container> anf-key` with the actual container name.
-
-You can repeat the command until the first successful sign-in. That sign-in deletes ANF's readable copy from the vault. **Your saved key continues to work** until you rotate it under **Settings**. The command cannot recover a lost key after sign-in. Protect backups and the three volumes. Never delete them to reset a password.
+This displays the initial key from the vault. If Coolify supplied no value at first startup, ANF generated a private random key instead. The terminal command works in both cases until the first successful sign-in, which removes the vault copy. Avoid recording the terminal or sharing screenshots. Never delete the volumes to recover a key.
 
 ### Existing installations
 
+- **Already initialized before this update** — use your saved key, or `anf-key` if you have never signed in. Reloading Compose may create a new Coolify variable that does not match your existing key.
 - **Previous manual setup with a working workspace** — use `/docker-compose.manual.yaml` in the same project with the original volumes, digest and settings. Keep initialization disabled. The new launcher refuses to replace an existing workspace's credentials. The manual file preserves the previous optional demo configuration.
 - **New or never initialized** — use `/docker-compose.yaml`. Previously saved empty fields may remain visible in Coolify. The default recipe does not reference them. If any volume already contains data, check it before proceeding.
 - **Redeploying an automatic installation** — keep the same project and all three original volumes. A completely new set of empty volumes creates a separate workspace with a new key. Check the mounts first if you see a fresh workspace unexpectedly.

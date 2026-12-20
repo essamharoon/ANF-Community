@@ -7,6 +7,7 @@ services:
     environment:
       # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
       SERVICE_FQDN_CONSOLE_8080:
+      ANF_CONSOLE_ACCESS_KEY: ${SERVICE_PASSWORD_64_ANFCONSOLE}
     volumes:
       - data:/data
       - vault:/vault

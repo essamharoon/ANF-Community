@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {consoleOrigin} from '../scripts/coolify-origin.mjs'
+import {initialKey} from '../scripts/initial-key.mjs'
 
 const origin = 'https://console.example.org'
 test('Coolify routes use the browser origin', () => {
@@ -25,4 +26,18 @@ test('setup supports automatic and explicit origins', () => {
     assert.ok(result.stdout.includes('ANF_REVEL=' + Number(args.includes('--revel'))))
     assert.ok(/^ADMIN_DIGEST=[0-9a-f]{64}$/m.test(result.stdout))
   }
+})
+
+test('preserve Coolify password case and reject unresolved or invalid values', () => {
+  const generated = '4aZp'.repeat(16)
+  assert.equal(initialKey(generated), generated)
+  for (const value of ['short', '${SERVICE_PASSWORD_64_ANFCONSOLE}', generated+' ', 'a'.repeat(63)+'!']) {
+    assert.throws(() => initialKey(value), /64-character/)
+  }
+})
+test('absent and empty Coolify secrets receive independent private fallback keys', () => {
+  const a = initialKey(), b = initialKey('')
+  assert.match(a, /^[a-f0-9]{64}$/)
+  assert.match(b, /^[a-f0-9]{64}$/)
+  assert.notEqual(a, b)
 })
