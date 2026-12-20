@@ -42,15 +42,28 @@ Use **Back** and **Next** to move between steps without losing edits. The import
 2. **Select.** Verify the application ID and API base. Filter by path or operation name. Use **Add operation** or **Review anonymous read**. Back from Inputs returns to the list so you can add another read or remove one using ×. Use **Next · Inputs** to resume. Use [Workflows](WORKFLOWS.md) for supported authenticated operations.
 3. **Configure inputs.** Check the action ID and display name. Verify anonymous access with the provider before confirming it. Choose at most 12 inputs including required ones. Each selected input is required on every call. The importer examines up to 100 parameters per list. Nullable scalars are supported. Unsupported optional query inputs are omitted and listed. Unsupported required inputs block the read.
 4. **Configure response.** Check **Collection path**. ANF suggests a path if the schema identifies a single top-level array of objects. Leave it blank for a root array or object. Choose one to eight public scalar fields in **Visible fields in order**. Use dots for nested fields. Expand **Appearance** to change layout or accent. The layout preview uses example values.
-5. **Test.** Review the GET destinations and enter public sample values. Confirm the request is safe and click **Test API**. The provider may log the query. ANF shows up to three projected rows. A successful test does not establish permission to expose the data. Anonymous reviews and linked prices require a successful, nonempty test. Stop here to preview only.
+5. **Test.** Review the GET destinations and enter public sample values. Confirm the request is safe and click **Test API**. The provider may log the query. ANF shows up to three projected rows. A successful test does not establish permission to expose the data. Anonymous reviews and related reads require a successful, nonempty test. Stop here to preview only.
 6. **Review and publish.** Confirm the host, paths, inputs, fields and scope. Select **Request publication** within 15 minutes of a required test in the same session. Retest after changing the mapping or restarting. ANF retains a temporary fingerprint and excludes samples and responses from the mapping. In **Approvals**, inspect the request before choosing **Publish permissions**. Replacing a published mapping clears previous grants for that application.
 7. **Connect.** Try the published read in **Playground**. Under **AI agents**, issue a scoped key only when ready. **AI tools** exports model definitions. A private ChatGPT connection still requires a compatible remote MCP integration. Never give the console owner key to an agent.
 
-### Include prices from another GET
+### Add related data from another GET
 
-If the main response already includes amount and currency, select those fields directly. Otherwise expand **Include prices from another GET** in step 4. Select a GET from this API with exactly one required path parameter and no other required inputs. Choose a visible ID field, the price collection path (blank for a root array or object), the amount field and the currency field. Verify public access and confirm the extra request. Leave one of the eight fields free. ANF appends a combined `price` field to the same result.
+When a result needs information from another endpoint, expand **Add related data from another GET** in step 4. Leave **No extra request** selected if the main response already has everything you need.
 
-A priced read returns at most five main rows and makes one extra credential-free request per distinct ID. It lists up to eight distinct decimal amount and three-letter currency pairs per row. It performs no currency conversion. Missing quotes appear as **Unavailable**. A failed request or invalid price format stops the read. A listed price gives no guarantee of availability, fees or final checkout cost.
+1. Select a **Related operation** from the same API. It must support a public GET with one required path or query input. ANF shows the input name and location.
+2. Choose a **Source field** from the visible fields of the main read. Use a public string or integer that the related endpoint accepts.
+3. Enter the **Related collection path** or leave it blank for a root array or object. List one to eight public scalar **Related fields in order**. Give the combined text a unique **New output name**. Leave one of the eight result fields free for it.
+4. Verify permission to send the source value and access the related data anonymously. Confirm the extra read, test both requests and check the two destinations in the approval.
+
+| Use case | Source field | Related GET | Related fields | New output name |
+| --- | --- | --- | --- | --- |
+| Library opening hours | `branch.code` | `/hours/{branch}` | `day, opening.time` | `hours` |
+| Catalog category | `title` | `/categories` with required query input `item` | `category.label` | `department` |
+| Transport status | `routeId` | `/routes/{route}/status` | `status, updatedAt` | `serviceUpdate` |
+
+ANF returns at most five main rows with one additional request per distinct source value. Each matching record contributes the selected values joined with spaces. ANF skips incomplete matches, separates up to eight distinct matches with commas and limits the text to 500 characters. Missing matches display **Unavailable**. The test requires a match in the preview. A failed request stops the read.
+
+Existing published price mappings retain their validation and formatting. Editing them in this importer uses the general text mapping. Verify the preview before republishing. Publication clears existing agent grants for that application.
 
 ### Example with Revel
 
@@ -65,7 +78,7 @@ Discover `revel.eh4.me` and keep `https://revel-api.eh4.me` approved. Filter for
 | Sample search | `AFC` |
 | Sample page_size | `1` |
 
-**To show a price on the event card**, keep `id` in the visible fields. Under **Include prices from another GET**, choose **List Tiers · GET /api/events/{event_id}/tickets/tiers**. Use `id` as the visible ID, leave the price collection path blank, and use `price` and `currency` as the two fields. Confirm access for both reads. ANF uses the event ID to fetch the tier prices. The agent only supplies the main search inputs.
+**To show a price on the event card**, keep `id` in the visible fields. Under **Add related data from another GET**, choose **List Tiers · GET /api/events/{event_id}/tickets/tiers**. Select `id` as the source field, leave the related collection path blank, enter `price, currency` as the related fields and set the output name to `ticketPrice`. Confirm public use of both reads and test again. The agent only supplies the main search inputs. A listed price does not guarantee availability or the final checkout cost.
 
 If the sample returns no results, use a term matching an upcoming event or deselect `search` and retest. An empty list cannot verify the projection. For a field error, check the collection path and choose scalar fields. For a failed GET, verify the approved origin, connectivity, anonymous access and a JSON response within 512 KiB.
 
@@ -105,7 +118,7 @@ ANF recognizes links to OpenAPI and Swagger JSON files, metadata tags such as `<
 
 ## Verification
 
-With Node.js 24, the repository dependencies, Python Playwright and Chromium installed, run `python3 integration/importer.py` from the repository root. It exercises all seven steps using a temporary local catalog and a fixture reader. Run `node --test console/community.test.mjs` to check price projection and request limits.
+With Node.js 24, the repository dependencies, Python Playwright and Chromium installed, run `python3 integration/importer.py` from the repository root. It exercises all seven steps using a temporary local catalog and a fixture reader. Run `node --test console/community.test.mjs` to check path and query lookups, compatibility with older mappings and request limits.
 
 Run `node --test console/discover.test.mjs` with Node.js 24 after `npm ci`. The tests cover unrelated domains, direct URLs, metadata links, redirect policy, address validation, response limits, owner access, draft isolation and the upload fallback.
 

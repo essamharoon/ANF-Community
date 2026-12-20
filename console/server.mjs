@@ -14,7 +14,7 @@ import {resilience,destinationPolicy,httpStats} from './resilience.mjs'
 import {existsSync,statfsSync,rmSync} from 'node:fs'
 import {policyDigest} from '../src/core.ts'
 import {modelToolCatalog,modelFormats} from '../src/model-tools.ts'
-import {validateDesign} from './public/views.js'
+import {validateDesign,relatedRead} from './public/views.js'
 import {inventory,prepareDraft,proposal,target,readResult,routesFor,compile,publicJSON} from './connectors.mjs'
 import express from 'express'
 import {randomBytes,randomUUID,createHash,timingSafeEqual} from 'node:crypto'
@@ -359,11 +359,12 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
         records.guard(result.rows,'Owner','test output')
       }
       catch(error){
-        if(op.prices)ok(false,'Check the price GET, source ID, collection, amount and currency fields. Both reads must allow anonymous access.')
+        if(relatedRead(op))ok(false,'Check both GETs, the source field, collection paths and related fields. Both reads must allow anonymous access.')
         ok(false,'Check the collection path and select public scalar fields. Empty objects, nested values and unsafe content cannot be displayed.')}
       ok(auth.active(res.locals.sid),'Sign in again')
       destinations.requireOrigin(app.base)
-      if(op.prices)ok(result.rows.slice(0,3).some(row=>row.price!=='Unavailable'),'No prices found. Check the price fields or use a sample with prices.')
+      const output=relatedRead(op)?.output
+      if(output)ok(result.rows.slice(0,3).some(row=>row[output]!=='Unavailable'),'No related data found. Check the selected fields or use a sample with matching records.')
       ok(result.rows.length,'No results. Try a different sample or filter before requesting publication.')
       if(op.anonymous){
         if(tested.size>=128)tested.delete(tested.keys().next().value)

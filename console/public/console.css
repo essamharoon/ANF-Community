@@ -247,5 +247,5 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
  #journey .controls label{min-width:100%}
 }
 #journeyFoot{position:sticky;bottom:0;padding:12px 0;background:var(--bg);border-top:1px solid var(--line);z-index:2}
-#journey .priceLookup{padding:14px;background:var(--bg);border-radius:9px;min-width:0}
-#journey .priceLookup select{max-width:100%}
+#journey .relatedLookup{padding:14px;background:var(--bg);border-radius:9px;min-width:0}
+#journey .relatedLookup select{max-width:100%}

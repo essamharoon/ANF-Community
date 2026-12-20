@@ -2,7 +2,7 @@
 
 **Give AI agents a way to use your app or website. Start a local Agent Channel in five minutes.**
 
-ANF is the framework. An **Agent Channel** is the interface you build with it, alongside your website and mobile app. All three can call the same business services. Your backend keeps control of prices, inventory and orders.
+ANF is the framework. An **Agent Channel** is the interface you build with it, alongside your website and mobile app. All three can call the same business services. Your backend keeps control of data, permissions and business rules.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
 
 Enter your website URL and select **Discover API**. ANF looks for a public OpenAPI description and prepares a private draft. Review the destination, operations and fields before publishing. You can also paste an OpenAPI JSON URL or upload a file.
 
-The [guided importer](docs/API-DISCOVERY.md#test-a-read-before-publication) walks you through **Discover → Select → Inputs → Response → Test → Review → Connect**. Step 4 suggests collection paths and public field candidates. You can [include prices from a second GET](docs/API-DISCOVERY.md#include-prices-from-another-get). Use **Test API** to see projected results before requesting publication. [Try a real event search with ticket prices](docs/API-DISCOVERY.md#example-with-revel).
+The [guided importer](docs/API-DISCOVERY.md#test-a-read-before-publication) walks you through **Discover → Select → Inputs → Response → Test → Review → Connect**. Step 4 suggests collection paths and public field candidates. You can [add related data from another GET](docs/API-DISCOVERY.md#add-related-data-from-another-get). Use **Test API** to see projected results before requesting publication. [Try a real event search with ticket prices](docs/API-DISCOVERY.md#example-with-revel).
 
 Hosting ANF and your API on the same Coolify server? Use your public website URL. [Automatic HTTPS routing](docs/COOLIFY.md#automatic-https-routing) handles direct connection timeouts during discovery and approved calls.
 

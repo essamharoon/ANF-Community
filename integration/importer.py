@@ -16,6 +16,7 @@ server.listen(0,'127.0.0.1',()=>{
   const origin='http://localhost:'+server.address().port
   const instance=consoleApp({origin,dir:process.argv[1],owner:createHash('sha256').update(process.env.TEST_KEY).digest('hex'),
     reader:async url=>{
+      if(url.href==='https://catalog.example.org/categories?item=Blue+mug')return {category:{label:'Ceramics'},internal:'hidden'}
       if(url.href!=='https://catalog.example.org/items?q=blue')throw Error('Unexpected request')
       return {items:[{title:'Blue mug',internal:'hidden'}]}
     }})
@@ -30,7 +31,8 @@ operation = {"summary":"Browse items","security":[{},{"Bearer":[]}],
     "responses":{"200":{"content":{"application/json":{"schema":schema}}}}}
 spec = {"openapi":"3.1.0","info":{"title":"Catalog","version":"1"},
     "servers":[{"url":"https://catalog.example.org"}],
-    "paths":{"/items":{"get":operation},"/categories":{"get":{"summary":"Categories"}}}}
+    "paths":{"/items":{"get":operation},"/categories":{"get":{"summary":"Categories",
+      "parameters":[{"name":"item","in":"query","required":True,"schema":{"type":"string"}}]}}}}
 
 with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
     key = secrets.token_hex(32)
@@ -84,10 +86,23 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         step(5)
         page.click('#next')
         step(5)
+        page.click('#back')
+        page.click('.relatedLookup summary')
+        page.select_option('[data-related=path]','/categories')
+        page.select_option('[data-related=source]','title')
+        page.fill('[data-related=fields]','category.label')
+        page.fill('[data-related=output]','department')
+        page.click('#next')
+        step(4)
+        page.check('[data-related-consent]')
+        page.click('#next')
+        step(5)
         page.fill('[data-sample=q]','blue')
         page.check('[data-consent]')
         page.click('[data-test]')
         expect(page.locator('[data-result]')).to_contain_text('Blue mug')
+        expect(page.locator('[data-result]')).to_contain_text('Ceramics')
+        expect(page.locator('[data-result]')).to_contain_text('department')
         assert 'hidden' not in page.locator('[data-result]').inner_text()
         page.click('#next')
         step(6)

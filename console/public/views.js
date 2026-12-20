@@ -51,3 +51,11 @@ export function renderView({presentation,rows,truncated}){
  else body=`<div class="v-${p.layout}">${rows.map(r=>`<article>${fields.map(f=>`<div><small>${esc(f.label)}</small><bdi>${cell(r,f)}</bdi></div>`).join('')}</article>`).join('')}</div>`
  return `<section class="view stack" style="--accent:${p.color}" dir="${dir}" lang="${p.locale}"><h3>${esc(p.title)}</h3>${body}${truncated?'<small>More results available</small>':''}</section>`
 }
+
+// Adapt previously published mappings without modifying signed policy data.
+export function relatedRead(op){
+ if(op?.related)return op.related
+ if(!op?.prices)return
+ const {path,source,root,args,amount,currency}=op.prices
+ return {path,source,root,args,fields:[amount,currency],output:'price'}
+}

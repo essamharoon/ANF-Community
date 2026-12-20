@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {defineService,setPermissions} from '../src/core.ts'
 
 import {inspectOpenApi} from '../src/openapi.ts'
-import {applyDesign} from './public/views.js'
+import {applyDesign,relatedRead} from './public/views.js'
 
 export function inventory(doc) {
   if(!/^3[.][01][.]\d+$/.test(doc?.openapi)||!doc.paths||typeof doc.paths!=='object'||Array.isArray(doc.paths))throw Error('Expected an OpenAPI 3.0 or 3.1 JSON file')
@@ -165,21 +165,26 @@ export function proposal(draft,{base,service,ops},previous){
       selected.every(k=>r.args.some(a=>!a.required&&a.name===k)),'Select up to 12 supported inputs.')
     const args=r.args.filter(a=>a.required||selected.includes(a.name))
     check(args.length<=12,'Select at most 12 inputs including required fields.')
-    let prices
     const columns=[...v.columns]
-    if(v.prices){
-      const {path,source,root,amount,currency,confirm}=v.prices
+    const relation=relatedRead(v),extra={}
+    if(relation){
+      check(!(v.prices&&v.related),'Choose one related operation.')
+      const {path,source,root,fields,output}=relation
       const lookup=draft.rows.find(x=>x.path===path&&x.method==='GET')
       const required=lookup?.args?.filter(a=>a.required)
-      check(confirm===true&&lookup!==r&&required?.length===1&&required[0].in==='path',
-        'Confirm a separate public price read with one required path input.')
-      check(columns.includes(source)&&columns.length<8&&!columns.includes('price'),'Include the source ID and leave room for a price field.')
-      check([amount,currency,...(root===''?[]:[root])].every(k=>field(k)&&!sensitive.test(k))&&amount!==currency,
-        'Choose separate public amount and currency fields and check the price collection path.')
-      prices={path,source,root,amount,currency,args:required}
-      columns.push('price')
+      check((v.related||v.prices).confirm===true&&lookup!==r&&required?.length===1&&
+        (required[0].in==='path'||(!v.prices&&required[0].in==='query')),
+        'Confirm a separate public GET with one required path or query input.')
+      check(columns.includes(source)&&columns.length<8&&identifier(output)&&!sensitive.test(output)&&!columns.includes(output),
+        'Select a visible source field and a new output name. Leave one of eight fields free.')
+      check(Array.isArray(fields)&&fields.length>0&&fields.length<=8&&new Set(fields).size===fields.length&&
+        [...fields,...(root===''?[]:[root])].every(k=>field(k)&&!sensitive.test(k)),
+        'Choose 1–8 unique public related fields and check the collection path.')
+      if(v.prices)extra.prices={path,source,root,amount:fields[0],currency:fields[1],args:required}
+      else extra.related={path,source,root,fields,output,args:required}
+      columns.push(output)
     }
-    return {...(r.review||prices?{anonymous:true}:{}),...(prices?{prices}:{}),path:r.path,name:v.name,label:v.label.trim(),args,root:v.root,columns,layout:v.layout,color:v.color}
+    return {...(r.review||relation?{anonymous:true}:{}),...extra,path:r.path,name:v.name,label:v.label.trim(),args,root:v.root,columns,layout:v.layout,color:v.color}
   })
   return {id:draft.id,title:draft.title,base:baseURL(base),service,ops:mapped}
 }
@@ -203,7 +208,7 @@ export function projectResult(data,op){
 }
 // The same projected rows and approved reader are used by Test API and the gateways.
 export async function readResult(data,app,op,reader){
-  const lookup=op.prices
+  const lookup=relatedRead(op)
   if(!lookup)return projectResult(data,op)
   const result=projectResult(data,{...op,columns:op.columns.slice(0,-1)})
   result.presentation.columns=op.columns
@@ -211,25 +216,31 @@ export async function readResult(data,app,op,reader){
   result.rows=result.rows.slice(0,5)
   const urls=result.rows.map(row=>{
     const id=row[lookup.source]
-    check(typeof id==='string'||Number.isSafeInteger(id),'Choose a visible string or integer ID for the price lookup.')
+    check(typeof id==='string'&&id.trim()||Number.isSafeInteger(id),'Choose a visible string or integer ID for the related read.')
     return target(app,lookup,{[lookup.args[0].name]:String(id)}).href
   })
   const formatted=new Map()
   await Promise.all([...new Set(urls)].map(async url=>{
     const payload=await reader(new URL(url))
     const items=lookup.root?pick(payload,lookup.root):payload
-    check(Array.isArray(items)||items&&typeof items==='object','Check the price collection path.')
-    const quotes=new Set()
+    check(Array.isArray(items)||items&&typeof items==='object','Check the related collection path.')
+    const values=new Set()
     for(const item of Array.isArray(items)?items:[items]){
-      const amount=pick(item,lookup.amount),currency=pick(item,lookup.currency)
-      if(amount==null||currency==null)continue
-      check(['number','string'].includes(typeof amount)&&/^\d{1,16}(?:\.\d{1,8})?$/.test(String(amount))&&
-        typeof currency==='string'&&/^[a-z]{3}$/i.test(currency),'Expected a decimal amount and a three-letter currency.')
-      quotes.add(String(amount)+' '+currency.toUpperCase())
+      const parts=lookup.fields.map(key=>pick(item,key))
+      if(parts.some(x=>x==null||typeof x==='string'&&!x.trim()))continue
+      check(parts.every(x=>['string','number','boolean'].includes(typeof x)),'Choose scalar related fields.')
+      if(op.prices){
+        check(/^\d{1,16}(?:\.\d{1,8})?$/.test(String(parts[0]))&&typeof parts[1]==='string'&&/^[a-z]{3}$/i.test(parts[1]),
+          'Expected a decimal amount and a three-letter currency.')
+        parts[1]=parts[1].toUpperCase()
+      }
+      values.add(parts.join(' '))
+      if(values.size>8)break
     }
-    formatted.set(url,[...quotes].slice(0,8).join(', ')+(quotes.size>8?' …':''))
+    const text=[...values].slice(0,8).join(', ')+(values.size>8?' …':'')
+    formatted.set(url,text.length>500?text.slice(0,499)+'…':text)
   }))
-  result.rows.forEach((row,i)=>{row.price=formatted.get(urls[i])||'Unavailable'})
+  result.rows.forEach((row,i)=>{row[lookup.output]=formatted.get(urls[i])||'Unavailable'})
   return result
 }
 export function target(app,op,input){

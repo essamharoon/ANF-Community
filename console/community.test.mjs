@@ -87,3 +87,35 @@ test('A reviewed price GET uses visible IDs, limits requests and preserves zero 
  prepareDraft(spec,ambiguous)
  assert.equal(ambiguous.rows[0].collection,undefined)
 })
+
+test('Related GETs project reviewed fields from a library schedule by path or query',async()=>{
+ for(const location of ['path','query']){
+   const path=location==='path'?'/hours/{branch}':'/hours'
+   const parameter={name:'branch',required:true,in:location,schema:{type:'string'}}
+   const spec={openapi:'3.1.0',paths:{
+     '/libraries':{get:{}},[path]:{get:{parameters:[parameter]}},
+     '/restricted':{get:{parameters:[parameter],security:[{Staff:[]}]}},
+     '/write':{post:{parameters:[parameter]}}
+   }}
+   const draft=inventory(spec)
+   prepareDraft(spec,draft)
+   const related={path,source:'branch.code',root:'schedule',fields:['day','opening.time'],output:'hours',confirm:true}
+   const map=patch=>proposal({...draft,id:'libraries'},{service:'library',base:'https://libraries.example.org',ops:[
+     {path:'/libraries',name:'find',label:'Find',columns:['name','branch.code'],root:'',layout:'table',color:'#123456',
+      related:{...related,...patch}}]})
+   for(const bad of [{path:'/restricted'},{path:'/write'},{path:'/libraries'},{confirm:false},{fields:['session']},
+     {fields:['day','day']},{output:'name'},{output:'constructor'},{source:'hidden'},{fields:[]},{root:'token'}])
+     assert.throws(()=>map(bad))
+   const app=map({})
+   assert.equal(app.ops[0].anonymous,true)
+   const calls=[]
+   const service=compile(app,async url=>{
+     calls.push(url.href)
+     if(url.pathname==='/libraries')return [{name:'Central',branch:{code:'L1'}}]
+     return {schedule:[{day:'Mon',opening:{time:'09:00'},private:'hidden'},{day:'Tue',opening:{time:'08:00'}}]}
+   })
+   const result=await service.service.capabilities.find.handler({})
+   assert.deepEqual(result.rows,[{name:'Central','branch.code':'L1',hours:'Mon 09:00, Tue 08:00'}])
+   assert.deepEqual(calls,[app.base+'/libraries',app.base+(location==='path'?'/hours/L1':'/hours?branch=L1')])
+ }
+})

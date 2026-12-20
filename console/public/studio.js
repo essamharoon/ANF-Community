@@ -1,4 +1,4 @@
-import {renderView} from "./views.js"
+import {renderView,relatedRead} from "./views.js"
 // Console-only presentation. Only the server can authorize a binding.
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export const example={openapi:'3.0.3',info:{title:'Sample posts',version:'1'},servers:[{url:'https://jsonplaceholder.typicode.com'}],
@@ -16,18 +16,26 @@ export function display({presentation:p,rows,truncated}){
 }
 export function mapping(app){
  if(!app)return '<p>Unpublish all operations for this application.</p>'
- return `<div class="mapped stack tight"><b>${e(app.service)}</b>${app.ops.map(o=>`<div class="panel pad stack tight"><b>${e(o.label)} · ${e(app.service)}.${e(o.name)}</b><code>GET ${e(app.base+o.path)}</code><small>${o.prices?`Price lookup · GET ${e(app.base+o.prices.path)}<br>${e(o.prices.source)} → ${e(o.prices.args[0].name)} · ${e(o.prices.root||'root')} → ${e(o.prices.amount)}, ${e(o.prices.currency)} · up to five results<br>`:''}${o.anonymous?"Reviewed anonymous GET · no credentials<br>":""}Inputs · ${e(o.args.map(a=>a.name+' ('+a.in+', '+a.type+')').join(', ')||'None')}<br>Output · ${e(o.root||'root')} → ${e(o.columns.join(', '))}<br>Layout · ${e(o.layout)} · ${e(o.color)}<br>Scope · ${e(app.service+':'+o.name+':read')}</small></div>`).join('')}</div>`
+ return `<div class="mapped stack tight"><b>${e(app.service)}</b>${app.ops.map(o=>`<div class="panel pad stack tight"><b>${e(o.label)} · ${e(app.service)}.${e(o.name)}</b><code>GET ${e(app.base+o.path)}</code><small>${relatedSummary(o,app.base)}${o.anonymous?"Reviewed anonymous GET · no credentials<br>":""}Inputs · ${e(o.args.map(a=>a.name+' ('+a.in+', '+a.type+')').join(', ')||'None')}<br>Output · ${e(o.root||'root')} → ${e(o.columns.join(', '))}<br>Layout · ${e(o.layout)} · ${e(o.color)}<br>Scope · ${e(app.service+':'+o.name+':read')}</small></div>`).join('')}</div>`
 }
-function priceOptions(candidates,config){
+function relatedSummary(op,base){
+ const rel=relatedRead(op)
+ if(!rel)return ''
+ const arg=rel.args[0]
+ return `Related GET · ${e(base+rel.path)}<br>${e(rel.source)} → ${e(arg.name)} (${e(arg.in)}) · ${e(rel.root||'root')} → ${e(rel.fields.join(', '))} → ${e(rel.output)} · up to five results<br>`
+}
+function relatedOptions(candidates,config){
  if(!candidates.length)return ''
- const input=(key,label,value)=>`<label>${label}<input data-price="${key}" value="${e(config?.[key]??value)}"></label>`
- return `<details class="priceLookup" ${config?'open':''}><summary>Include prices from another GET</summary>
- <div class="stack"><small>Choose a public read on this API with one required path input. ANF sends one extra GET per distinct ID for up to five results. For prices already on the main response, just select those fields above.</small>
- <label>Price operation<select data-price="path"><option value="">No extra request</option>${candidates.map(r=>`<option value="${e(r.path)}" ${config?.path===r.path?'selected':''}>${e(r.title)} · GET ${e(r.path)}</option>`).join('')}</select></label>
- <div class="stack" data-price-fields ${config?'':'hidden'}>
- <small data-price-hint></small><div class="controls">${input('source','Visible ID field','id')}${input('root','Price collection path (blank for root)','')}</div>
- <div class="controls">${input('amount','Amount field','price')}${input('currency','Currency field','currency')}</div>
- <label class="check"><input type="checkbox" data-price-consent>I verified this extra GET permits anonymous public use and is safe to send. I will test both reads.</label>
+ const input=(key,label,placeholder)=>`<label>${label}<input data-related="${key}" placeholder="${e(placeholder)}" value="${e(key==='fields'?config?.fields.join(', '):config?.[key])}"></label>`
+ return `<details class="relatedLookup" ${config?'open':''}><summary>Add related data from another GET</summary>
+ <div class="stack"><small>Use a visible field to look up details from the same API. ANF sends one extra GET per distinct value for up to five results.</small>
+ <label>Related operation<select data-related="path"><option value="">No extra request</option>${candidates.map(r=>`<option value="${e(r.path)}" ${config?.path===r.path?'selected':''}>${e(r.title)} · GET ${e(r.path)}</option>`).join('')}</select></label>
+ <div class="stack" data-related-fields ${config?'':'hidden'}>
+ <small data-related-hint></small>
+ <div class="controls"><label>Source field<select data-related="source"></select></label>${input('root','Related collection path','Blank for root')}</div>
+ <div class="controls">${input('fields','Related fields in order','name, region.code')}${input('output','New output name','location')}</div>
+ <small>One to eight scalar fields are combined in order into one text value. Multiple matches are separated by commas.</small>
+ <label class="check"><input type="checkbox" data-related-consent>I verified this extra GET permits anonymous public use and is safe to send. I will test both reads.</label>
  </div></div></details>`
 }
 const steps=[
@@ -101,15 +109,17 @@ export function configure(node,d,active,rows,submit,test,stage){
          return op.path+' · Set a display name and unique action ID starting with a lowercase letter, followed by letters or digits.'
      }
      if(current===4){
-       if(op.prices){
-         if(!op.prices.confirm)return 'Confirm the public price lookup under Include prices from another GET.'
-         if(op.columns.length>7||op.columns.includes('price')||!op.columns.includes(op.prices.source))return 'Include the visible ID and reserve one of eight fields for the added price.'
-         if(!op.prices.amount||!op.prices.currency)return 'Enter the amount and currency fields.'
+       if(op.related){
+         const {source,fields,output,confirm}=op.related
+         if(!op.columns.includes(source))return 'Choose a source field from your visible fields.'
+         if(op.columns.length>7||op.columns.includes(output)||!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(output))return 'Reserve one field for a unique output name starting with a letter.'
+         if(!fields.length||fields.length>8||new Set(fields).size!==fields.length)return 'Choose 1–8 different related fields.'
+         if(!confirm)return 'Confirm the additional public GET under Add related data.'
        }
        if(!op.columns.length||op.columns.length>8||new Set(op.columns).size!==op.columns.length)return op.path+' · Choose 1–8 different public fields.'
        if([...op.columns,...(op.root?[op.root]:[])].some(k=>!k.split('.').every(part=>/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(part))))return op.path+' · Use field names separated by dots, without array indexes.'
      }
-     if(current>=5&&(op.anonymous||op.prices)&&!(el.testUntil>Date.now()))return op.path+' · Run Test API successfully on this mapping before continuing.'
+     if(current>=5&&(op.anonymous||op.related)&&!(el.testUntil>Date.now()))return op.path+' · Run Test API successfully on this mapping before continuing.'
    }
  }
  function move(n){
@@ -126,12 +136,12 @@ export function configure(node,d,active,rows,submit,test,stage){
    next.hidden=n===6
    if(n<6)next.textContent='Next · '+steps[n][0]+' →'
    if(n===5)reads().forEach((op,i)=>{
-     box.children[i].querySelector('[data-destination]').textContent='GET '+base()+op.path+(op.prices?' + GET '+base()+op.prices.path:'')
+     box.children[i].querySelector('[data-destination]').textContent='GET '+base()+op.path+(op.related?' + GET '+base()+op.related.path:'')
    })
    if(n===6){
      form.elements.confirm.checked=false
      form.querySelector('#reviewSummary').innerHTML=mapping({service:form.elements.service.value,base:base(),ops:reads().map((op,i)=>({...op,args:box.children[i].args(),
-       columns:op.prices?[...op.columns,'price']:op.columns,prices:op.prices&&{...op.prices,args:rows.find(x=>x.method==='GET'&&x.path===op.prices.path).args.filter(a=>a.required)}}))})
+       columns:op.related?[...op.columns,op.related.output]:op.columns,related:op.related&&{...op.related,args:rows.find(x=>x.method==='GET'&&x.path===op.related.path).args.filter(a=>a.required)}}))})
    }
    stage(n)
  }
@@ -145,9 +155,9 @@ export function configure(node,d,active,rows,submit,test,stage){
    el.dataset.path=r.path
    const key=r.title.replace(/[^a-zA-Z0-9 ]/g,' ').trim().replace(/ +([a-zA-Z0-9])/g,(_,c)=>c.toUpperCase()).replace(/^([A-Z])/,c=>c.toLowerCase()).slice(0,40)
    const action=/^[a-z]/.test(key)?key:'read'+(selected.size+1)
-   const candidates=safe.filter(x=>x.path!==r.path&&x.args.filter(a=>a.required).length===1&&x.args.some(a=>a.required&&a.in==='path'))
-     .sort((a,b)=>Number(b.suggestions?.includes('price')??false)-Number(a.suggestions?.includes('price')??false))
-   const fields=op?.columns.filter(k=>!op.prices||k!=='price').join(', ')||(sample?'title, id, body':'')
+   const candidates=safe.filter(x=>x.path!==r.path&&x.args.filter(a=>a.required).length===1)
+   const config=relatedRead(op)
+   const fields=op?.columns.filter(k=>k!==config?.output).join(', ')||(sample?'title, id, body':'')
    el.innerHTML=`<div><h3>${e(r.title)}</h3><code>GET ${e(r.path)}</code></div>
    <div data-stage="3" class="stack">
    <div class="controls"><label>Action ID<input data-k="name" required maxlength="40" value="${e(op?.name||action)}" placeholder="listProducts"></label>
@@ -157,10 +167,10 @@ export function configure(node,d,active,rows,submit,test,stage){
    </div><div data-stage="4" class="stack" hidden>
    <p>For a list inside a JSON property, enter its path, such as <code>data.items</code>. Leave the path blank for a root object or list.</p>
    <div class="controls"><label>Collection path<input data-k="root" placeholder="Blank for root, or data.items" value="${e(op?.root??r.collection??'')}"></label>
-   <label style="flex:2">Visible fields in order<input data-k="columns" required placeholder="name, category.name, price" value="${e(fields)}"></label></div>
+   <label style="flex:2">Visible fields in order<input data-k="columns" required placeholder="name, category.name, status" value="${e(fields)}"></label></div>
    ${r.suggestions?.length?`<div class="row suggestions"><small>From response schema</small>${r.suggestions.map(k=>`<button type="button" data-suggestion="${e(k)}">${e(k)}</button>`).join('')}</div>`:''}
    <small>Choose up to eight scalar JSON fields. The first field is the card title. All other data stays hidden.</small>
-   ${priceOptions(candidates,op?.prices)}
+   ${relatedOptions(candidates,config)}
    <details><summary>Appearance · layout and accent</summary><div class="controls"><label>Layout<select data-k="layout"><option value="cards">Cards</option><option value="table" ${op?.layout==='table'?'selected':''}>Table</option></select></label>
    <label>Accent<input type="color" data-k="color" value="${e(op?.color||'#09694d')}"></label></div>
    </details><div class="over">Layout preview · example values</div><div class="preview"></div>
@@ -169,19 +179,34 @@ export function configure(node,d,active,rows,submit,test,stage){
    <div class="controls" data-samples></div>
    <label class="check"><input type="checkbox" data-consent>I reviewed the destination and fields. This GET is safe to send.</label>
    <div><button type="button" data-test>Test API</button></div><div role="status" data-result></div></div>`
-   const pricePath=el.querySelector('[data-price=path]')
-   const priceConsent=el.querySelector('[data-price-consent]')
-   function priceHint(){
-     const chosen=candidates.find(x=>x.path===pricePath.value)
-     el.querySelector('[data-price-fields]').hidden=!chosen
-     el.querySelector('[data-price-hint]').textContent=chosen?
-       'ID sent to '+chosen.args.find(a=>a.required).name+'. '+(chosen.review||''):''
+   const relatedPath=el.querySelector('[data-related=path]')
+   const relatedConsent=el.querySelector('[data-related-consent]')
+   const source=el.querySelector('[data-related=source]')
+   const syncSource=prior=>{
+     const visible=cols(el.querySelector('[data-k=columns]').value)
+     source.innerHTML='<option value="">Choose a visible field</option>'+visible.map(key=>`<option value="${e(key)}">${e(key)}</option>`).join('')
+     if(visible.includes(prior))source.value=prior
    }
-   if(pricePath)priceHint()
+   function relatedHint(reset){
+     const chosen=candidates.find(x=>x.path===relatedPath.value)
+     el.querySelector('[data-related-fields]').hidden=!chosen
+     if(reset){
+       el.querySelector('[data-related=root]').value=chosen?.collection||''
+       el.querySelector('[data-related=fields]').value=''
+     }
+     if(!chosen)return
+     const arg=chosen.args.find(a=>a.required)
+     el.querySelector('[data-related-hint]').textContent='The source value becomes '+arg.name+' ('+arg.in+'). '+
+       (chosen.review||'')+(chosen.suggestions?.length?' Suggested fields · '+chosen.suggestions.join(', '):'')
+   }
+   if(relatedPath){syncSource(config?.source);relatedHint(false)}
    const read=()=>{
      const data=Object.fromEntries([...el.querySelectorAll('[data-k]')].map(x=>[x.dataset.k,x.value.trim()]))
      data.columns=cols(data.columns)
-     if(pricePath?.value)data.prices={...Object.fromEntries([...el.querySelectorAll('[data-price]')].map(x=>[x.dataset.price,x.value.trim()])),confirm:priceConsent.checked}
+     if(relatedPath?.value){
+       const rel=Object.fromEntries([...el.querySelectorAll('[data-related]')].map(x=>[x.dataset.related,x.value.trim()]))
+       data.related={...rel,fields:cols(rel.fields),confirm:relatedConsent.checked}
+     }
      return {...data,path:r.path,anonymous:!!el.querySelector('[data-anonymous]')?.checked,optional:[...el.querySelectorAll('[data-param]:checked:not(:disabled)')].map(x=>x.value)}
    }
    const result=el.querySelector('[data-result]'),samples=el.querySelector('[data-samples]'),consent=el.querySelector('[data-consent]')
@@ -211,14 +236,14 @@ export function configure(node,d,active,rows,submit,test,stage){
        if(rev!==revision)return
        el.testUntil=Date.now()+15*60_000
        error.textContent=''
-       result.innerHTML='<b>Test passed · anonymous GET</b>'+(r.review||op.prices?'<small>Request publication within 15 minutes. Retest after changing the mapping.</small>':'')+display(out)
+       result.innerHTML='<b>Test passed · anonymous GET</b>'+(r.review||op.related?'<small>Request publication within 15 minutes. Retest after changing the mapping.</small>':'')+display(out)
      }catch(error){if(rev===revision)result.textContent=error.message}
      finally{btn.disabled=false}
    }
    const update=()=>{
      const o=read()
      const columns=o.columns.slice(0,8)
-     if(o.prices&&columns.length<8)columns.push('price')
+     if(o.related?.output&&columns.length<8)columns.push(o.related.output)
      const suggestions=el.querySelector('.suggestions')
      if(suggestions)suggestions.hidden=o.root!==(r.collection||'')
      for(const b of el.querySelectorAll('[data-suggestion]')){
@@ -232,12 +257,14 @@ export function configure(node,d,active,rows,submit,test,stage){
      const keys=cols(input.value)
      invalidate()
      input.value=(keys.includes(key)?keys.filter(k=>k!==key):[...keys,key]).join(', ')
+     if(source)syncSource(source.value)
      update()
    }
    el.oninput=event=>{
      if(event.target===consent)return
-     if(event.target===pricePath)priceHint()
-     if(event.target.matches('[data-price]'))priceConsent.checked=false
+     if(event.target===relatedPath)relatedHint(true)
+     if(source&&event.target.matches('[data-k=columns]'))syncSource(source.value)
+     if(event.target.matches('[data-related]'))relatedConsent.checked=false
      invalidate()
      if(event.target.matches('[data-param]'))inputs()
      update()
@@ -249,7 +276,7 @@ export function configure(node,d,active,rows,submit,test,stage){
  for(const control of [form.elements.base,form.elements.service])control.oninput=()=>{
    for(const el of box.children){
      el.invalidate()
-     for(const check of el.querySelectorAll('[data-anonymous],[data-price-consent]'))check.checked=false
+     for(const check of el.querySelectorAll('[data-anonymous],[data-related-consent]'))check.checked=false
    }
  }
  node.mapRead=r=>{
