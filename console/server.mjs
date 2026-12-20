@@ -8,7 +8,7 @@ import {flowOperation} from './flow-schema.mjs'
 import {dirname,join} from 'node:path'
 import {security,traffic} from './security.mjs'
 import {resilience,destinationPolicy,httpStats} from './resilience.mjs'
-import {existsSync,statfsSync} from 'node:fs'
+import {existsSync,statfsSync,rmSync} from 'node:fs'
 import {policyDigest} from '../src/core.ts'
 import {modelToolCatalog,modelFormats} from '../src/model-tools.ts'
 import {validateDesign} from './public/views.js'
@@ -31,7 +31,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({dir,owner,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({dir,owner,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -53,7 +53,7 @@ export function consoleApp({dir,owner,resolveTxt,directoryDemo=false,transport=f
   const theme=()=>read('theme',!revelEnabled?{headline:'Collection',color:'#09694d',cta:'View details'}:{headline:'AFC Asian Cup Saudi Arabia 2027',color:'#6331b7',cta:'View match'})
   const revel=revelEnabled?catalog(transport):null,playKey=secret()
   const recovery=resilience({db,ops,read,save,chain,log})
-  const auth=security({db,read,save,log,tx,owner,ok,origin,protectedOwner})
+  const auth=security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner})
   const gate=()=>{
     if(protectedOwner)ok(auth.status().mfa,'Set up MFA in Settings before managing access or connecting external workflows.')
   }
@@ -399,7 +399,8 @@ export function consoleApp({dir,owner,resolveTxt,directoryDemo=false,transport=f
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   process.umask(0o077)
   const local=process.env.LOCAL_PROXY==='1'
-  const instance=consoleApp({dir:process.env.DATA_DIR||'/data',owner:process.env.ADMIN_DIGEST,transport:local?proxyRead:fetch,
+  const instance=consoleApp({dir:process.env.DATA_DIR||'/data',owner:process.env.ADMIN_DIGEST,
+    onOwnerLogin:local?()=>rmSync('/vault/initial-console-key',{force:true}):undefined,transport:local?proxyRead:fetch,
     allowedOrigins:process.env.ANF_ALLOWED_ORIGINS,origin:process.env.ANF_CONSOLE_ORIGIN||(local?staging:'http://localhost:8080'),
     revelEnabled:process.env.ANF_REVEL==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})
   const server=instance.app.listen(8080,local?'0.0.0.0':'127.0.0.1',()=>console.log('Console ready'))

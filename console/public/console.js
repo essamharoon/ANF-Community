@@ -52,6 +52,7 @@ function login(){
   root.innerHTML=`<div class="login"><section class="art">${brand}<h1>Agent Native<br><span>Framework</span></h1>${mesh}<div class="over">Applications &nbsp; / &nbsp; Agents &nbsp; / &nbsp; Permissions</div></section>
   <div class="signin"><form id="login" class="stack"><div>${badge('Community workspace')}</div><div class="stack tight"><h1>Sign in to ANF</h1><p>Manage applications, review access and test agent capabilities.</p></div>
   <label>Console access key<input name="key" required type="password" autocomplete="current-password" placeholder="Enter your access key"></label>
+  <small>First Coolify Compose sign-in? Run <code>anf-key</code> in the console container terminal. Save the key before signing in.</small>
   <label>Authenticator or recovery code <small>Leave blank until you enable two-step verification.</small><input name="code" maxlength="64" autocomplete="one-time-code" placeholder="Optional"></label>
   <button class="primary">Sign in ${icon('arrow')}</button><small id="error" role="alert">Use your administrator key for this workspace.</small></form></div></div>`
 }

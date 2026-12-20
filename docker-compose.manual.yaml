@@ -1,0 +1,23 @@
+services:
+  console:
+    build: .
+    expose:
+      - "8080"
+    environment:
+      # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
+      SERVICE_FQDN_CONSOLE_8080:
+      ANF_CONSOLE_ORIGIN: ${ANF_CONSOLE_ORIGIN:-}
+      ADMIN_DIGEST: ${ADMIN_DIGEST:?Set the private owner key digest}
+      ANF_INITIALIZE: ${ANF_INITIALIZE:-0}
+      ANF_REVEL: ${ANF_REVEL:-0}
+    volumes:
+      - data:/data
+      - vault:/vault
+      - snapshots:/snapshots
+    restart: unless-stopped
+    stop_grace_period: 45s
+
+volumes:
+  data: {}
+  vault: {}
+  snapshots: {}

@@ -284,3 +284,19 @@ test('MFA-managed outbound approval blocks an existing published connector immed
    assert.equal((await post('readiness')).destinationsBlocked,1)
  }finally{await a.close();rmSync(dir,{recursive:true,force:true})}
 })
+
+test('Only successful owner sign-in releases the initial key copy',async()=>{
+  const dir=tmp(),key=randomBytes(32).toString('hex')
+  let removed=false
+  const app=await start(dir,key,{origin,onOwnerLogin:()=>{removed=true}})
+  try{
+    await app.post('login',{key:'wrong'},401)
+    assert.equal(removed,false)
+    await app.post('login',{key})
+    assert.equal(removed,true)
+    await app.post('login',{key})
+  }finally{
+    await app.close()
+    rmSync(dir,{recursive:true,force:true})
+  }
+})

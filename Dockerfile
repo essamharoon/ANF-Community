@@ -10,6 +10,7 @@ COPY src ./src
 COPY console ./console
 COPY scripts ./scripts
 RUN chmod -R a+rX src console scripts LICENSE package.json package-lock.json
+RUN install -m 0755 scripts/console-key.mjs /usr/local/bin/anf-key
 ENV NODE_ENV=production
 USER node
 EXPOSE 8080

@@ -63,7 +63,7 @@ export function traffic(proxy){
     next()
   }
 }
-export function security({db,read,save,log,tx,owner,ok,origin,protectedOwner}){
+export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner}){
   if(!db.prepare("PRAGMA table_info(sessions)").all().some(c=>c.name==='seen')){
     db.exec('ALTER TABLE sessions ADD COLUMN seen INTEGER NOT NULL DEFAULT 0')
     db.prepare('UPDATE sessions SET seen=expires-?').run(lifetime)
@@ -116,6 +116,7 @@ export function security({db,read,save,log,tx,owner,ok,origin,protectedOwner}){
     if(req.path==='/login'){
       const accepted=tx(()=>{
         if(!verify(req.body)){log('Anonymous','Console login','denied');return false}
+        onOwnerLogin?.()
         open(res);log('Owner','Console login');return true
       })
       if(!accepted)return res.status(401).json({error:'Check the access key and, if enabled, a fresh authenticator or recovery code.'})

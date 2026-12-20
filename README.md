@@ -16,6 +16,8 @@ flowchart LR
 
 [Deploy on Coolify with automatic domain setup and persistent storage](docs/COOLIFY.md#new-install-with-docker-compose) · [Manual Dockerfile setup](docs/COOLIFY.md#manual-dockerfile-setup) · [Troubleshoot HTTP 503](docs/COOLIFY.md#troubleshooting-a-successful-build-followed-by-http-503)
 
+**New Coolify installation?** Use the default Docker Compose file and confirm the HTTPS domain. No manual environment variables are required. After deployment, open **Terminal → console** in Coolify and run `anf-key`. Save your **Console access key** privately before signing in. ANF removes the readable copy after the first successful sign-in. [Existing manual installation? Keep your original credentials and volumes.](docs/COOLIFY.md#existing-installations)
+
 ## Five-minute installation
 
 With Git and **Node.js 24** installed, run these commands in a terminal.
