@@ -1,6 +1,5 @@
-import {request} from 'node:https'
-import {Resolver} from 'node:dns/promises'
-import {isIPv4} from 'node:net'
+import {outbound} from './outbound.mjs'
+export {publicAddress} from './outbound.mjs'
 import {createHash} from 'node:crypto'
 import {defineService,setPermissions} from '../src/core.ts'
 
@@ -37,41 +36,23 @@ export function baseURL(s){
     &&/\.[a-z]{2,63}$/.test(name)&&!/(^|\.)(anf\.eh4\.me|internal|localhost|local|test|lan|home|arpa|invalid|onion|example)$/.test(name),'Choose a public external API hostname and a fixed base path')
   return 'https://'+[name,...parts].join('/')
 }
-export function publicAddress(ip){
-  if(!isIPv4(ip)||ip==='168.63.129.16')return false
-  const [a,b,c]=ip.split('.').map(Number)
-  return a>0&&a<224&&a!==10&&a!==127&&!(a===100&&b>=64&&b<=127)&&!(a===169&&b===254)&&
-    !(a===172&&b>=16&&b<=31)&&!(a===192&&(b===168||b===0||b===88&&c===99))&&
-    !(a===198&&(b===18||b===19||b===51&&c===100))&&!(a===203&&b===0&&c===113)
-}
-// Resolve each invocation independently. Connect to that exact public IPv4,
-// retaining the approved hostname for both TLS certificate checks and Host.
 export const publicJSON=(url,active)=>sendJSON(url,{active})
 export async function sendJSON(url,{headers={},method='GET',body,active=()=>true}={}){
   check(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&!url.hash)
   const payload=body===undefined?null:Buffer.from(JSON.stringify(body))
-  const resolver=new Resolver({timeout:1600,tries:2})
-  const signal=AbortSignal.timeout(9000)
-  signal.addEventListener('abort',()=>resolver.cancel(),{once:true})
-  const answers=await resolver.resolve4(url.hostname+'.')
-  check(answers.length&&answers.every(publicAddress))
-  signal.throwIfAborted()
-  check(await active(),'Authorization changed')
+  const res=await outbound(url,AbortSignal.timeout(9000),{method,payload,active,
+    headers:{...headers,...(payload?{'Content-Type':'application/json','Content-Length':payload.length}:{}),
+      Accept:'application/json','User-Agent':'ANF-Public-Reader/1'}})
   return new Promise((resolve,reject)=>{
-    const req=request({method,hostname:answers[0],servername:url.hostname,agent:false,signal,maxHeaderSize:16384,
-      path:url.pathname+url.search,headers:{...headers,...(payload?{'Content-Type':'application/json','Content-Length':payload.length}:{}),Host:url.hostname,Accept:'application/json','Accept-Encoding':'identity','User-Agent':'ANF-Public-Reader/1'}},res=>{
-      const chunks=[]
-      let size=0
-      res.on('error',reject)
-      if(!(res.statusCode===200||method==='POST'&&res.statusCode===201)||!/^application\/(?:[\w.-]+\+)?json\s*(?:;|$)/i.test(res.headers['content-type']||'')||
-          !['identity',undefined].includes(res.headers['content-encoding'])||Number(res.headers['content-length'])>524288){
-        res.destroy(Error('Unexpected response'));return
-      }
-      res.on('data',buf=>{size+=buf.length;if(size>524288)res.destroy(Error('Response too large'));else chunks.push(buf)})
-      res.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString()))}catch(e){reject(e)}})
-    })
-    req.on('error',reject)
-    req.end(payload)
+    const chunks=[]
+    let size=0
+    res.on('error',reject)
+    if(!(res.statusCode===200||method==='POST'&&res.statusCode===201)||!/^application\/(?:[\w.-]+\+)?json\s*(?:;|$)/i.test(res.headers['content-type']||'')||
+        !['identity',undefined].includes(res.headers['content-encoding'])||Number(res.headers['content-length'])>524288){
+      res.destroy(Error('Unexpected response'));return
+    }
+    res.on('data',buf=>{size+=buf.length;if(size>524288)res.destroy(Error('Response too large'));else chunks.push(buf)})
+    res.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString()))}catch(e){reject(e)}})
   })
 }
 export function describe(spec,row){

@@ -22,6 +22,8 @@ flowchart LR
 
 Enter your website URL and select **Discover API**. ANF looks for a public OpenAPI description and prepares a private draft. Review the destination, operations and fields before publishing. You can also paste an OpenAPI JSON URL or upload a file.
 
+Hosting ANF and your API on the same Coolify server? Use your public website URL. [Automatic HTTPS routing](docs/COOLIFY.md#automatic-https-routing) handles direct connection timeouts during discovery and approved calls.
+
 [Website discovery, supported formats and troubleshooting](docs/API-DISCOVERY.md) · [Review your first read](docs/INSTALL.md#6-connect-a-read-only-api)
 
 ## Updates and rollback

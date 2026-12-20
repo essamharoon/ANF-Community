@@ -45,6 +45,36 @@ Save pending edits and click **Reload Compose** on the resource tracking `main`.
 
 ANF reads the single HTTPS address from Coolify's `COOLIFY_URL`. Redeploy after changing domains. If your Coolify version does not inject this URL, add `ANF_CONSOLE_ORIGIN: https://console.example.org` under the console service's `environment` in your own Compose file using the actual browser origin. This override takes priority. Never regenerate the owner key or reinitialize storage for a domain change.
 
+## Automatic HTTPS routing
+
+**If the website and ANF share a Coolify server, enter the normal website URL.** Leave the proxy setting on `auto`. No API-specific hostnames, static IPs, custom DNS records or demo adapters are required.
+
+Some containers can reach external sites but time out connecting to their own server's public IP. ANF uses the same routing logic for website discovery, OpenAPI retrieval, console-managed API reads, approved workflows and synced gateway reads.
+
+1. Check the destination and resolve its public IPv4 records. ANF rejects private or mixed answers and connects directly to a checked public address.
+2. On Coolify, if TCP cannot connect within two seconds, ANF closes the attempt and tries the trusted Docker proxy once. The alias must resolve exclusively to private RFC 1918 IPv4 addresses. Both attempts share the original request deadline. Each new request starts with the public route, so fallback can add about two seconds per request.
+3. Keep HTTPS on port 443 and the original hostname for TLS certificate verification, SNI and the HTTP Host header. ANF checks the applicable authorization again before sending. The proxy receives the original path and query.
+
+A DNS rejection, refused connection, TLS failure, HTTP error or timeout after connecting does not trigger another route. ANF never retries a submitted POST. The same permission, response size and redirect rules apply on both routes. Custom network code in a standalone host module remains under the operator's control.
+
+### Optional operator control
+
+| `ANF_COOLIFY_PROXY` | Behavior |
+| --- | --- |
+| `auto` (default) | Use the standard `coolify-proxy` alias when Coolify provides `COOLIFY_RESOURCE_UUID`, `COOLIFY_URL` or `COOLIFY_FQDN`. Other installations stay direct. |
+| `off` | Direct HTTPS only |
+| A trusted Docker alias such as `edge-router` | Enable fallback to that single network name. Use a name without a URL, IP address, port or path. |
+
+The default and synced Compose files pass this setting through. Keep the same setting on the console and gateway. Only administrators should control the proxy and membership of its Docker network. The proxy terminates TLS and may receive approved upstream credentials. Keep intended access controls at the origin or proxy if a public CDN normally enforces them, or disable fallback. Never enter the proxy alias as the website or approved API origin.
+
+### If discovery still fails
+
+- **Public DNS lookup failed** — check the website and documentation DNS records from the ANF server. Keep the public hostnames and certificates intact.
+- **Direct HTTPS timed out** — check that the proxy shares a Docker network with the console and any synced gateways. Confirm its network alias and its HTTPS route for each public hostname. Do not disable certificate verification.
+- **No public description** — try the direct OpenAPI JSON URL or [upload a sanitized file](API-DISCOVERY.md). A draft alone cannot fix connectivity for later API calls.
+
+For an existing installation, redeploy the same application from the updated branch with its volumes intact. Open **API importer**, enter the website and select **Discover API**. Check the source on the private draft. After reviewing and approving a public read, verify it in **Playground**.
+
 ## Manual Dockerfile setup
 
 1. Choose **Public Repository**, enter `https://github.com/essamharoon/ANF-Community.git` and click **Check Repository**. Leave the default branch at `main`, even if the field is locked. Coolify can detect the root `Dockerfile` there. If you previously scanned the repository, click **Scan Again**. Confirm **Dockerfile** as the build pack, base directory `/` and file `/Dockerfile`. Leave build and start commands empty. The RC4 tag predates this Dockerfile.
@@ -65,7 +95,7 @@ Set these in Coolify as runtime variables. Keep them out of the build environmen
 | `ANF_CONSOLE_ORIGIN` | Exact HTTPS origin, for example `https://console.example.org`, without a trailing slash |
 | `ADMIN_DIGEST` | The 64-character lowercase digest above. Mark it as a secret. |
 | `ANF_INITIALIZE` | `1` only for the first launch with three empty volumes |
-| `ANF_REVEL` | Optional. Set to `1` for the Revel demonstration adapter. It uses the Coolify proxy network alias `coolify-proxy` to reach the demonstration API. Use the same setting on redeploy. |
+| `ANF_REVEL` | Optional. Set to `1` for the Revel demonstration adapter. It uses the same automatic HTTPS routing as other connectors. Use the same setting on redeploy. |
 
 ## Verify the deployment
 

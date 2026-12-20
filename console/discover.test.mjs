@@ -58,6 +58,11 @@ test('public IPv4 pinning with TLS hostname, mixed DNS rejection, size and media
   const connect=(options,callback)=>{
     sent=options
     const req=new EventEmitter()
+    queueMicrotask(()=>{
+      const socket=Object.assign(new EventEmitter(),{authorized:true})
+      req.emit("socket",socket)
+      socket.emit("secureConnect")
+    })
     req.end=()=>{
       const response=Readable.from([Buffer.from(document.text)])
       response.statusCode=200

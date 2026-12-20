@@ -8,6 +8,7 @@ services:
       # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
       SERVICE_FQDN_CONSOLE_8080:
       ANF_CONSOLE_ORIGIN: ${ANF_CONSOLE_ORIGIN:-}
+      ANF_COOLIFY_PROXY: ${ANF_COOLIFY_PROXY:-auto}
       ANF_UPDATE_CHECK: ${ANF_UPDATE_CHECK:-true}
       ANF_UPDATE_INTERVAL: ${ANF_UPDATE_INTERVAL:-24h}
       ANF_UPDATE_CHANNEL: ${ANF_UPDATE_CHANNEL:-stable}
@@ -35,6 +36,7 @@ services:
     expose: ["8080"]
     environment:
       SERVICE_FQDN_GATEWAY_8080:
+      ANF_COOLIFY_PROXY: ${ANF_COOLIFY_PROXY:-auto}
       ANF_BIND: 0.0.0.0
       ANF_DATABASE_PROVIDER: postgresql
       DATABASE_URL: ${DATABASE_URL:?Set the shared PostgreSQL URL}

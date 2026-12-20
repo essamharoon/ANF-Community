@@ -1,7 +1,6 @@
 // Read public descriptions only. No cookies, tokens, script execution or operation calls.
-import {request} from 'node:https'
-import {Resolver} from 'node:dns/promises'
-import {baseURL,publicAddress,check} from './connectors.mjs'
+import {outbound,RouteError} from './outbound.mjs'
+import {baseURL,check} from './connectors.mjs'
 
 const limit=3000000
 function address(value,base){
@@ -11,41 +10,29 @@ function address(value,base){
   baseURL(url.origin+url.pathname.replace(/^\/\.well-known\//,'/well-known/'))
   return url
 }
-export async function readDocument(url,signal,{resolver=new Resolver({timeout:1500,tries:2}),connect=request}={}){
-  const cancel=()=>resolver.cancel()
-  signal.throwIfAborted()
-  signal.addEventListener('abort',cancel,{once:true})
-  let answers
-  try{answers=await resolver.resolve4(url.hostname+'.')}
-  finally{signal.removeEventListener('abort',cancel)}
-  signal.throwIfAborted()
-  if(!answers.length||!answers.every(publicAddress))throw Error('Public address required')
+export async function readDocument(url,signal,network){
+  const res=await outbound(url,signal,{maxHeaderSize:32768,
+    headers:{Accept:'application/json, text/html, application/*+json','User-Agent':'ANF-Discovery/1'}},network)
   return new Promise((resolve,reject)=>{
-    const req=connect({hostname:answers[0],servername:url.hostname,agent:false,signal,path:url.pathname,
-      maxHeaderSize:32768,headers:{Host:url.hostname,Accept:'application/json, text/html, application/*+json',
-        'Accept-Encoding':'identity','User-Agent':'ANF-Discovery/1'}},res=>{
-      res.on('error',reject)
-      if([301,302,303,307,308].includes(res.statusCode)&&res.headers.location){
-        resolve({redirect:res.headers.location})
-        res.destroy()
-        return
-      }
-      const type=res.headers['content-type']||''
-      if(res.statusCode!==200||!/^(?:text\/html|application\/(?:[\w.-]+\+)?json)\s*(?:;|$)/i.test(type)||
-        !['identity',undefined].includes(res.headers['content-encoding'])||Number(res.headers['content-length'])>limit){
-        res.destroy(Error('Unsupported document'))
-        return
-      }
-      const parts=[]
-      let size=0
-      res.on('data',chunk=>{
-        if((size+=chunk.length)>limit)res.destroy(Error('Document exceeds limit'))
-        else parts.push(chunk)
-      })
-      res.on('end',()=>resolve({text:Buffer.concat(parts).toString(),link:res.headers.link||''}))
+    res.on('error',reject)
+    if([301,302,303,307,308].includes(res.statusCode)&&res.headers.location){
+      resolve({redirect:res.headers.location})
+      res.destroy()
+      return
+    }
+    const type=res.headers['content-type']||''
+    if(res.statusCode!==200||!/^(?:text\/html|application\/(?:[\w.-]+\+)?json)\s*(?:;|$)/i.test(type)||
+      !['identity',undefined].includes(res.headers['content-encoding'])||Number(res.headers['content-length'])>limit){
+      res.destroy(Error('Unsupported document'))
+      return
+    }
+    const parts=[]
+    let size=0
+    res.on('data',chunk=>{
+      if((size+=chunk.length)>limit)res.destroy(Error('Document exceeds limit'))
+      else parts.push(chunk)
     })
-    req.on('error',reject)
-    req.end()
+    res.on('end',()=>resolve({text:Buffer.concat(parts).toString(),link:res.headers.link||''}))
   })
 }
 
@@ -108,14 +95,22 @@ export async function discover(input,{allowed,read=readDocument}){
       return {page,url}
     }
   }
-  const initial=await get(site).catch(()=>null)
+  let problem
+  function failed(error){
+    if(error instanceof RouteError)problem=error.message
+    else if(error.code==='ABORT_ERR'||error.name==='TimeoutError')problem??='HTTPS timed out. Check connectivity from the ANF server.'
+    else if(error.code==='ERR_TLS_CERT_ALTNAME_INVALID'||error.code?.startsWith('CERT_'))problem??='Check the HTTPS certificate for this domain.'
+    return null
+  }
+  const initial=await get(site).catch(failed)
   if(initial?.spec)return initial
   if(initial?.page){
     for(const href of descriptions(initial.page,initial.url)){
       if(deadline.aborted||seen.size>=9)break
-      const result=await get(address(href)).catch(()=>null)
+      const result=await get(address(href)).catch(failed)
       if(result?.spec)return result
     }
   }
+  if(problem)check(false,problem+' You can also upload a JSON file.')
   check(false,'Could not find a public OpenAPI 3.0 or 3.1 JSON description. Paste its HTTPS URL or upload a JSON file.')
 }

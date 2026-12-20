@@ -30,6 +30,7 @@ ANF recognizes links to OpenAPI and Swagger JSON files, metadata tags such as `<
 
 ## When discovery cannot find the API
 
+- **On Coolify**, keep using the public website URL. ANF can [fall back to the trusted Coolify proxy](COOLIFY.md#automatic-https-routing) when a direct TCP connection times out. The proxy must share the application network.
 - Paste the provider's direct HTTPS OpenAPI JSON URL. A documentation viewer might only load the specification after executing scripts.
 - Expand **Upload OpenAPI JSON instead**. This fallback opens automatically on discovery failure. Export the file yourself for private APIs and remove secrets before uploading. Choose a file under 3 MB with up to 3,000 operations. Convert YAML or Swagger 2 to supported OpenAPI JSON first.
 - Check that the ANF server can resolve the public host and reach HTTPS on port 443. An explicit `ANF_ALLOWED_ORIGINS` list must include the website and each documentation or redirect origin you intend to allow. Managed owner approvals for invoking APIs are separate from public documentation lookup.
@@ -39,4 +40,8 @@ ANF recognizes links to OpenAPI and Swagger JSON files, metadata tags such as `<
 
 Run `node --test console/discover.test.mjs` with Node.js 24 after `npm ci`. The tests cover unrelated domains, direct URLs, metadata links, redirect policy, address validation, response limits, owner access, draft isolation and the upload fallback.
 
-In a fresh workspace with the optional demonstration adapter disabled, entering `revel.eh4.me` found a public API base in the homepage configuration and loaded its OpenAPI 3.1 JSON description. The observed inventory contained 581 operations, 10 public GET candidates and 145 workflow candidates. These counts can change. The event routes declared security requirements and stayed under review. The live browser check used the test environment's outbound proxy. The production reader's DNS and TLS request options were tested separately.
+In a fresh workspace with the optional demonstration adapter disabled, entering `revel.eh4.me` found a public API base in the homepage configuration and loaded its OpenAPI 3.1 JSON description. The observed inventory contained 581 operations, 10 public GET candidates and 145 workflow candidates. These counts can change. The event routes declared security requirements and stayed under review. The live browser check used the test environment's outbound proxy.
+
+An additional test simulated direct TCP timeouts and used the test environment's outbound proxy to reach the live website and specification. A separately imported and approved public event-list GET returned ten events. Revocation stopped the next invocation before any outbound call. A separate isolated Docker test used real TCP timeouts and a test TLS service named `coolify-proxy`. It observed one GET and one synthetic POST with the original Host and SNI. No live writes were made.
+
+Run `node --test console/outbound.test.mjs console/transport.test.mjs console/discover.test.mjs` to check the network rules with isolated fixtures.

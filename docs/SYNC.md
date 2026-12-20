@@ -43,6 +43,8 @@ Back up the console and escrow its vault before switching. Stop the old writer. 
 
 Standalone host modules and CLI grants are independent. Review and recreate those services and permissions in the console before retiring a standalone gateway. Use a separate database for each workspace. Switching recipes does not migrate gateway data.
 
+Both services use [automatic Coolify routing](COOLIFY.md#automatic-https-routing) for approved upstream calls. If the console succeeds but an agent call times out, check the gateway container's access to the proxy network as well.
+
 ## Scaling and secrets
 
 Combined Compose sets `ANF_SYNC=console` and `ANF_DATABASE_PROVIDER=postgresql` on both services. The console keeps SQLite and runs as **one writer**. Coolify scaling adjusts gateway processes inside one container. Defaults are `ANF_AUTOSCALING=true`, `ANF_MIN_REPLICAS=1`, `ANF_MAX_REPLICAS=5` and `ANF_DB_POOL_SIZE=5` per worker. Allow up to 26 database connections at those settings, plus operational headroom. [Gateway limits and tuning](GATEWAY.md) apply across workers. Adding workers does not increase quotas.

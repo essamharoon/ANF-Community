@@ -1,4 +1,4 @@
-import {get as httpsGet} from 'node:https'
+import {outbound} from './outbound.mjs'
 import {defineService,setPermissions} from '../src/core.ts'
 import {inventory} from './connectors.mjs'
 
@@ -10,27 +10,20 @@ export const routes=[
   ['getEvent','Match details','/api/events/{event_id}','events:read',{eventId:'string'}],
   ['listTiers','Ticket options','/api/events/{event_id}/tickets/tiers','tickets:read',{eventId:'string'}]
 ].map(([name,title,path,scope,fields])=>({name,id:'revel.'+name,title,path,scope,fields}))
-// Coolify connects its TLS proxy to the service network. Preserve the API's
-// certificate name, SNI and Host. No plaintext fallback or redirects.
-export function proxyRead(url,options){
+export async function proxyRead(url,options){
   const target=new URL(url)
   if(!url.startsWith(api)||target.origin!==new URL(api).origin||!target.pathname.startsWith('/api/'))throw Error('Invalid upstream')
+  const response=await outbound(target,options.signal)
   return new Promise((resolve,reject)=>{
-    const req=httpsGet({
-      hostname:'coolify-proxy',servername:target.hostname,path:target.pathname+target.search,
-      headers:{Host:target.hostname,Accept:'application/json'},signal:options.signal
-    },response=>{
-      const data=[]
-      let n=0
-      response.on('error',reject)
-      response.on('data',chunk=>{
-        n+=chunk.length
-        if(n>4000000)response.destroy(new Error('Revel response too large'))
-        else data.push(chunk)
-      })
-      response.on('end',()=>resolve({ok:response.statusCode===200,status:response.statusCode,headers:new Headers({'content-type':response.headers['content-type']||''}),arrayBuffer:async()=>Buffer.concat(data)}))
+    const data=[]
+    let n=0
+    response.on('error',reject)
+    response.on('data',chunk=>{
+      n+=chunk.length
+      if(n>4000000)response.destroy(new Error('Revel response too large'))
+      else data.push(chunk)
     })
-    req.on('error',reject)
+    response.on('end',()=>resolve({ok:response.statusCode===200,status:response.statusCode,headers:new Headers({'content-type':response.headers['content-type']||''}),arrayBuffer:async()=>Buffer.concat(data)}))
   })
 }
 export function catalog(transport=fetch){
