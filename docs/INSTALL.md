@@ -14,6 +14,12 @@ ANF gives AI agents a controlled interface to an existing application. Choose wh
 | Let an agent read one public API operation | Steps 6–9 |
 | Prepare a real application for a private pilot | Steps 10–11 and the [operations guide](OPERATIONS.md) |
 
+## Server requirements for a hosted console
+
+**For a small evaluation, reserve 1 vCPU and 512 MiB RAM for ANF.** This configuration passed 200 authenticated console reads across a restart. The smallest guest to pass the shorter test had 1 vCPU and 256 MiB RAM. The 128 MiB guest did not reach readiness within four minutes. Tests used a 5 GiB virtual disk with swap disabled. The full Coolify host needs additional resources for the OS, Docker, builds and other services.
+
+Keep a single console instance and preserve all three volumes when resizing. Check the available resources after accounting for the operating system, Docker, Coolify, TLS proxy, image builds and other applications. The local development instructions have a different footprint. See [measured results, test method and service limits](SIZING.md).
+
 ## 1. Prepare the machine
 
 Use Git, Node.js **24.x** with npm, a current desktop Chrome browser and a private folder under your user account. Use Terminal on macOS or Linux or PowerShell on Windows. The automated browser walkthrough runs on Linux. The local demo uses SQLite included with Node. You do not need Docker, Coolify, a cloud account, an LLM key or a payment account.

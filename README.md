@@ -18,6 +18,12 @@ flowchart LR
 
 **New Coolify installation?** Use the default Docker Compose file and confirm the HTTPS domain. No manual environment variables are required. After deployment, open **Environment Variables**, find `SERVICE_PASSWORD_64_ANFCONSOLE` and click **Copy value**. Paste it into **Console access key**. If unavailable, run `anf-key` in **Terminal → console** before first sign-in. Rotate the initial key in ANF **Settings** and save the replacement privately. [Existing manual installation? Keep your original credentials and volumes.](docs/COOLIFY.md#existing-installations)
 
+## Server sizing and scaling
+
+**For a small evaluation, reserve 1 vCPU and 512 MiB RAM for ANF.** This configuration passed 200 authenticated console reads across a restart. The smallest guest to pass the shorter test had 1 vCPU and 256 MiB RAM. The 128 MiB guest did not reach readiness within four minutes. Tests used a 5 GiB virtual disk with swap disabled. The full Coolify host needs additional resources for the OS, Docker, builds and other services.
+
+The Compose console runs as one persistent service with local SQLite. Resize its CPU and RAM as needed. Keep one active writer. A separate test confirmed 90 successful read calls by one agent in a minute, followed by HTTP 429 on call 91. More CPU does not raise this quota. [Benchmark results, service limits and scaling options](docs/SIZING.md)
+
 ## Five-minute installation
 
 With Git and **Node.js 24** installed, run these commands in a terminal.
