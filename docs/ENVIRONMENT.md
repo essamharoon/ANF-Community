@@ -1,6 +1,8 @@
 # ANF Community environment variables
 
-**Using the standard Coolify installation?** Leave the defaults in place. Confirm one HTTPS domain, deploy and copy the generated initial console key. For a private GPT Action, create a separate key in **AI agents** and enter it in the Action's **Authentication → API Key → Bearer** setting. Connecting an agent requires no extra console environment variables.
+**Using the standard Coolify installation?** Leave the defaults in place. Confirm one HTTPS domain, deploy and copy the generated initial console key. For agent access, create a separate scoped key in **AI agents**. Save it in a password manager. Connecting a REST client requires no extra console environment variables.
+
+**Private ChatGPT connection.** [OpenAI has retired custom GPT creation on personal accounts](https://help.openai.com/en/articles/8554397-creating-and-editing-gpts). Use a private plugin with a compatible remote MCP server. The standard console exposes REST endpoints for discovery and invocation. A server-side adapter must authenticate the caller and use the scoped key to invoke approved reads. Keep the key in the adapter's secret store. Never paste it into chat, a plugin manifest or a URL. The console owner key is for sign-in only.
 
 ## Choose the file you deployed
 
