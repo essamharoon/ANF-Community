@@ -1,20 +1,33 @@
 # Connect your ANF console to ChatGPT privately
 
-Use this guide for **your own imported API**. ANF serves Streamable HTTP at `/mcp` on the console domain. One private connection can use the published public GET operations granted to one agent. Workflows, writes, demo tools and console administration are excluded.
+Use this guide for **your own imported API**. ANF serves Streamable HTTP at `/mcp` on the console domain. A private connection exposes only the tools shown at consent and still granted to that agent. These can include published GETs, shared read workflows and draft proposals. No client can approve or dispatch a write, access demo tools or administer the console through MCP.
 
 ## Before you connect
 
 1. Deploy the current console with [Coolify](COOLIFY.md). Use a single console instance with a publicly reachable HTTPS origin. Keep owner sign-in enabled. On an existing installation preserve the data volume and redeploy the updated source.
-2. Complete [API importer](API-DISCOVERY.md) through owner approval. In **Playground**, run the read and note its exact inputs and expected output fields.
-3. In **AI agents**, use a dedicated agent with only those reads. If needed, click **Create agent**, select the reads and lifetime, and save the one-time key in a password manager. Replace a lost key by issuing a new one and revoking the old agent.
+2. For public reads, complete [API importer](API-DISCOVERY.md) through owner approval and test in **Playground**. For authenticated APIs, follow the workflow instructions below.
+3. In **AI agents**, use a dedicated agent with only the intended tools. If needed, click **Create agent**, select the tools and lifetime, and save the one-time key in a password manager. Replace a lost key by issuing a new one and revoking the old agent.
 4. Expand **Connect to ChatGPT** in **AI agents** or step 7 of **Approvals**. Check the agent name and expiry. Click **Copy MCP URL**. For example, a console at `https://console.example.org` serves `https://console.example.org/mcp`.
+
+## Authenticated APIs
+
+1. Approve the exact upstream HTTPS origin in Security. In **API importer**, find the operation and choose **Add authenticated read**. This opens the matching workflow step. Existing drafts with a Workflows badge can be used. Reimport the OpenAPI document to detect newly supported methods in older drafts.
+2. Select only necessary inputs and result fields. Enable **Allow scoped agents to run this read**, then review the destination, save and test in **Workflows**. Only the final step's selected fields go to the agent. Owner-only workflows stay private.
+3. Under **API credential**, supply a minimally scoped upstream bearer token (raw value) or X-API-Key as declared by OpenAPI. This credential is encrypted by the console. It is distinct from the ANF agent key and console access key. A shared workflow uses this same upstream identity for every permitted caller. Restrict data access at the provider and never share unrestricted administrator credentials.
+4. Grant the workflow to a dedicated agent under **AI agents**. Existing keys do not gain new permissions automatically. Choose **Test ChatGPT connection** next to the agent. This checks ANF's permission and discovery pipeline, without calling the provider or checking ChatGPT connectivity. If a tool is missing, check the destination allowlist, sharing choice, agent permissions, expiry and sync status. Restart OAuth after changing grants.
+
+### Changes requiring approval
+
+For supported authenticated POST, PUT and DELETE operations, choose **Configure** in the importer. Supported inputs include path and query scalars and optional flat JSON objects. For a 204 response use the synthetic result field `status`. Multipart uploads, nested payloads and unsupported security schemes remain unavailable.
+
+Enable proposals explicitly when saving a write workflow, then grant only its **Propose** tool to the intended agent. MCP can validate form inputs and leave a five-minute draft under **Workflows → Agent proposals**. Drafts live only in memory. Limit five per agent and 64 per process. No upstream call takes place when proposing. Inspect the source, inputs and destination. Dismiss unwanted proposals. **Review submission** runs any prerequisite reads. Check the exact method, URL and body before using **Approve write** and confirming with fresh owner proof. Approval is single-use. The client does not receive credentials, write results or an approval token. A restart drops pending drafts.
 
 ## Make a private connection
 
 1. On ChatGPT web, find the option to add a remote MCP app or plugin in settings. Enable developer mode if required. Names and availability vary by plan and workspace policy. If unavailable, check with your workspace administrator. Leave the server authenticated.
 2. Paste the copied **URL only**. Choose OAuth with automatic registration and keep visibility private. ANF supports a public OAuth client, so there is no client secret to paste. No custom GPT or public directory submission is required.
-3. Start authorization yourself. Check the browser address against your exact ANF console origin before entering anything. On **Connect ChatGPT**, enter the scoped `anf_` agent key and choose **Review read access**. Never enter the console owner key or paste credentials into a conversation, URL, instructions or plugin manifest.
-4. Review the agent name, expiry and every read. Choose **Allow read access** only if all match. Close the window to cancel. Finish connecting in ChatGPT.
+3. Start authorization yourself. Check the browser address against your exact ANF console origin before entering anything. On **Connect ChatGPT**, enter the scoped `anf_` agent key and choose **Review access**. Never enter the console owner key or paste credentials into a conversation, URL, instructions or plugin manifest.
+4. Review the agent name, expiry and every tool. Choose **Allow read access** or **Allow listed tools** only if all match. Close the window to cancel. Finish connecting in ChatGPT.
 5. Select the connection in a private chat. Ask it to run the same read with the same values as Playground. For example, “Use my catalog connection to search for blue mugs. Show only the returned titles.” Inspect the tool call, compare the fields and check ANF audit history. API values are untrusted data.
 6. To stop access immediately, revoke that agent in ANF and disconnect in ChatGPT. For rotation, create a replacement agent, reconnect, test and revoke the old agent. Reconnect after console restarts, redeployments or key expiry. Refresh never extends the agent's lifetime.
 

@@ -29,6 +29,7 @@ async function setup(t,options={}){
    c=consoleApp({dir,ops:options.ops,owner:createHash('sha256').update(key).digest('hex'),sender:async(url,req)=>{
      assert.ok(req.active())
      calls.push({url:url.href,...req})
+     if(options.noContent)return {status:204}
      if(req.method==='POST'){
        if(options.outage)throw Error('Upstream failure')
        return {number:'T-101',internal:'hidden'}
@@ -228,4 +229,32 @@ test('Missing recovery material stops an approved external submission before tra
  assert.match(failure.error,/backup integrity/)
  assert.equal(calls.filter(r=>r.method==='POST').length,0)
  assert.equal((await post('readiness')).ready,false)
+})
+
+for(const method of ['DELETE','POST'])test('Bodyless '+method+' requires exact review and one-time proof',async t=>{
+ const paths={'/apps/{id}':{parameters:[{in:'path',name:'id',required:true,schema:{type:'string'}}],
+   delete:{responses:{'204':{description:'Deleted'}}},post:{responses:{'204':{description:'Done'}}}}}
+ const {calls,save,post}=await setup(t,{spec:{...spec,paths},noContent:true})
+   const step={method,path:'/apps/{id}',bindings:[form('id')],columns:['status'],root:'',label:'Test'}
+   const {id}=await save({steps:[step]})
+   const {review}=await post('startflow',{id,input:{s1_id:'ABC'}})
+   assert.equal(review.method,method)
+   assert.equal(review.url,'https://api.example.org/v1/apps/ABC')
+   assert.equal(review.body,null)
+   const n=calls.length
+   await post('commitflow',{id:review.id,confirm:true,key,method:'GET'},400)
+   assert.equal(calls.length,n)
+   const outcome=await post('commitflow',{id:review.id,confirm:true,key})
+   assert.equal(outcome.ok,true,method+JSON.stringify(outcome))
+   assert.equal(calls.at(-1).method,method)
+   assert.equal(calls.at(-1).body,undefined)
+   assert.equal(calls.at(-1).headers.Authorization,'Bearer '+secret)
+   assert.equal(calls.length,n+1)
+})
+
+test('Writes without upstream authentication remain unsupported',()=>{
+ for(const method of ['DELETE','PUT','POST']){
+   const path='/x'
+   assert.equal(flowOperation({paths:{[path]:{[method.toLowerCase()]:{}}}},{method,path}),undefined)
+ }
 })

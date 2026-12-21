@@ -32,17 +32,18 @@ function parameter(name,location,s,required){
 export function flowOperation(doc,row){
   try{
     const {path,method}=row
-    if(!['GET','POST'].includes(method))return
+    if(!['GET','POST','PUT','DELETE'].includes(method))return
     const group=doc.paths[path],op=group[method.toLowerCase()],auth=scheme(doc,op)
     const {requestBody,...other}=op
-    const responses={'200':op.responses?.['200']??(method==='POST'?op.responses?.['201']:undefined)}
+    const responses={'200':op.responses?.['200']??(method!=='GET'?op.responses?.['201']:undefined)}
     const source={...group,get:{...other,security:[],responses}}
     const mapped=describe({paths:{[path]:source},components:doc.components},{path,method:'GET'})
     check(mapped.args&&!op.$ref)
     const params=[...(group.parameters||[]),...(op.parameters||[])]
     const args=params.map(p=>parameter(p.name,p.in,p.schema,p.required))
     let object
-    if(method==='POST'){
+    if(method!=='GET')check(auth!=='none')
+    if(method!=='GET'&&requestBody){
       check(auth!=='none'&&requestBody?.content?.['application/json']&&!requestBody.$ref)
       object=requestBody.content['application/json'].schema
       if(object?.$ref){
@@ -56,7 +57,10 @@ export function flowOperation(doc,row){
       for(const [name,s] of Object.entries(object.properties))args.push(parameter(name,'body',s,required.includes(name)))
     }else check(!requestBody)
     check(args.length<=12&&new Set(args.map(a=>a.name)).size===args.length)
-    return {auth,args,suggestions:mapped.suggestions}
+    const noContent=method!=='GET'&&!responses['200']&&!!op.responses?.['204']
+    const hints=describe({paths:{[path]:source},components:doc.components},{path,method:'GET'},true)
+    return {auth,args,suggestions:noContent?['status']:hints.suggestions??mapped.suggestions,
+      collection:hints.collection,noContent,noBody:method!=='GET'&&!requestBody}
   }catch{return undefined}
 }
 function caption(s){
@@ -77,7 +81,7 @@ export function planFlow(draft,body){
       check(auth==='none'||auth===op.auth,'Use one authentication scheme per workflow')
       auth=op.auth
     }
-    check(row.method!=='POST'||i===body.steps.length-1,'A write must be the last step')
+    check(row.method==='GET'||i===body.steps.length-1,'A write must be the last step')
     const args=[]
     for(const a of op.args){
       const link=step.bindings?.find(b=>b.name===a.name)
@@ -94,12 +98,13 @@ export function planFlow(draft,body){
     const columns=step.columns
     check(Array.isArray(columns)&&columns.length&&columns.length<=8&&columns.every(validField)&&new Set(columns).size===columns.length,'Choose 1–8 unique, non-sensitive result fields')
     check(step.root===''||validField(step.root),'Check the collection path')
-    steps.push({method:row.method,path:row.path,args,auth:op.auth,root:step.root,columns,label:caption(step.label),layout:'table',color:'#09694d'})
+    steps.push({method:row.method,...(op.noBody?{noBody:true}:{}),...(op.noContent?{noContent:true}:{}),path:row.path,args,auth:op.auth,root:step.root,columns,label:caption(step.label),layout:'table',color:'#09694d'})
   }
   check(inputs.length<=20,'Use at most 20 form inputs')
-  const write=steps.at(-1).method==='POST'
+  const write=steps.at(-1).method!=='GET'
+  if(body.propose===true)check(write&&draft.id!=='sandbox'&&auth!=='none','Only authenticated writes support agent proposals')
   check(!write||!body.share,'Writes are for the workspace owner only')
-  return {id:randomUUID(),draft:draft.id,title:caption(body.title),inputs,steps,base,auth,write,share:body.share===true}
+  return {id:randomUUID(),draft:draft.id,title:caption(body.title),inputs,steps,base,auth,write,...(body.propose===true?{propose:true}:{}),share:body.share===true}
 }
 export function validateValue(a,x){
   check(typeof x==='string'&&x.trim()&&x.length<=160&&!/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(x)&&!x.includes('://'),'Invalid field value')

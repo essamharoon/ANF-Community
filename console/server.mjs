@@ -232,7 +232,7 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
   })
   app.use(stats.record)
   app.use(traffic(proxy))
-  mountMcp(app,{origin,agent,proofs,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
+  const testMcp=mountMcp(app,{origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
@@ -262,6 +262,13 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
   installDirectory({app,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)
+  action('testmcp',async({id},res)=>{
+    const row=db.prepare('SELECT digest FROM agents WHERE id=? AND revoked IS NULL AND expires>?').get(id,Date.now())
+    ok(row,'Choose an active agent.')
+    const result=await testMcp(row.digest)
+    ok(auth.active(res.locals.sid),'Sign in again.')
+    return result
+  })
   modules.install(action)
   action('readiness',()=>diagnostics())
   let lastInspect=0

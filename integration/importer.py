@@ -34,6 +34,9 @@ spec = {"openapi":"3.1.0","info":{"title":"Catalog","version":"1"},
     "paths":{"/items":{"get":operation},"/categories":{"get":{"summary":"Categories",
       "parameters":[{"name":"item","in":"query","required":True,"schema":{"type":"string"}}]}}}}
 
+spec['components']={'securitySchemes':{'privateKey':{'type':'http','scheme':'bearer'}}}
+spec['paths']['/my/connections']={'get':{'summary':'List Connections','security':[{'privateKey':[]}]}}
+spec['paths']['/my/settings']={'put':{'summary':'Update settings','security':[{'privateKey':[]}]}}
 with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
     key = secrets.token_hex(32)
     proc = subprocess.Popen([shutil.which('node'),'--input-type=module','-e',fixture,folder],
@@ -60,6 +63,16 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
                                                        'buffer':json.dumps(spec).encode()})
         page.click('#import button')
         step(2)
+        page.get_by_text('Add authenticated read',exact=True).click()
+        expect(page.locator('.wf-op code')).to_have_text('/my/connections')
+        expect(page.locator('#wfShare')).to_be_visible()
+        expect(page.locator('#wfPropose')).to_be_hidden()
+        page.goto(origin+'/#importer')
+        page.get_by_text('Configure PUT',exact=True).click()
+        expect(page.locator('.wf-op code')).to_have_text('/my/settings')
+        expect(page.locator('#wfShare')).to_be_hidden()
+        expect(page.locator('#wfPropose')).to_be_visible()
+        page.goto(origin+'/#importer')
         page.click('#startover')
         step(1)
         page.click('#resume')
@@ -126,6 +139,9 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         page.reload()
         page.click('[data-chatgpt] summary')
         expect(page.locator('[data-chatgpt]')).to_contain_text('Private reader')
+        page.get_by_text('Test ChatGPT connection',exact=True).click()
+        expect(page.locator('dialog')).to_contain_text('tools available for authorization')
+        page.locator('dialog [aria-label=Close]').click()
         # Keep the browser handoff entirely local, including the callback.
         from urllib.parse import urlencode, urlsplit, parse_qs
         callback='https://chatgpt.com/connector_platform_oauth_redirect'

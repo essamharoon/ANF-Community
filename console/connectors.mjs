@@ -47,7 +47,12 @@ export async function sendJSON(url,{headers={},method='GET',body,active=()=>true
     const chunks=[]
     let size=0
     res.on('error',reject)
-    if(!(res.statusCode===200||method==='POST'&&res.statusCode===201)||!/^application\/(?:[\w.-]+\+)?json\s*(?:;|$)/i.test(res.headers['content-type']||'')||
+    if(method!=='GET'&&res.statusCode===204){
+      res.resume()
+      resolve({status:204})
+      return
+    }
+    if(!(res.statusCode===200||['POST','PUT'].includes(method)&&res.statusCode===201)||!/^application\/(?:[\w.-]+\+)?json\s*(?:;|$)/i.test(res.headers['content-type']||'')||
         !['identity',undefined].includes(res.headers['content-encoding'])||Number(res.headers['content-length'])>524288){
       res.destroy(Error('Unexpected response'));return
     }
