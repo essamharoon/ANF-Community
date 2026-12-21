@@ -37,6 +37,7 @@ const mesh=`<svg class="mesh" aria-hidden="true" viewBox="0 0 720 390" preserveA
 <defs><linearGradient id="m"><stop stop-color="#81f3bb" stop-opacity=".04"/><stop offset=".45" stop-color="#9cffc4"/><stop offset="1" stop-color="#5cc7a6" stop-opacity=".5"/></linearGradient><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#a0ffd4" opacity=".22"/></pattern></defs>
 <rect width="100%" height="100%" fill="url(#dots)"/>${Array.from({length:54},(_,i)=>`<path d="M -30 ${220+i*2.6} C 180 ${490-i*7}, 250 ${-185+i*8}, 418 ${110+i*3} S 620 ${460-i*7}, 782 ${46+i*4}" stroke="url(#m)" stroke-width=".86"/>`).join('')}</svg>`
 const tabs={overview:'Overview',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',builder:'UI builder',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
+let workflowChoice
 let state,page,timeout,epoch=0,chosen='',draftQuery='*'
 const when=d=>new Date(d).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'})
 function toast(s){let el=$('#toast');el.textContent=s;el.className='on';clearTimeout(timeout);timeout=setTimeout(()=>el.className='',4500)}
@@ -124,7 +125,7 @@ function importer(){
  const sources=[...state.drafts,...(state.revelEnabled?[{id:'revel',title:'Revel'}]:[])]
  if(!sources.some(d=>d.id===chosen))chosen=sources[0]?.id||''
  const initial=chosen?2:1
- return title('Set up a read-only tool for an AI agent. Each operation stays private until you approve publication.')+
+ return title('Select a public read or configure an authenticated workflow. Grant access to individual agents after review.')+
  `<div class="stack" id="journey">
  <div id="progress">${progress(initial)}</div>
  <div data-stage="1" class="stack" ${chosen?'hidden':''}>${discoveryForm()}
@@ -167,7 +168,7 @@ async function showSpec(){
   const q=$('#filter').value.trim().toLowerCase()
   const found=data.filter(r=>[r.method,r.path,r.title].join(' ').toLowerCase().includes(q))
   const advice={
-    'Only GET is supported':'Choose a read-only GET. Use Workflows for supported writes.',
+    'Only GET is supported':'Unsupported operation. Reimport older drafts for new write support. Use authenticated POST, PUT or DELETE with scalar parameters and optional flat JSON.',
     'Requires security review':'Check authentication with the provider. Rediscover older drafts to check for anonymous review.',
     'Custom route or request':'Use a current inline GET without a body, callbacks or server overrides.',
     'Unsupported path':'Use fixed path segments and named placeholders such as {id}.',
@@ -176,10 +177,19 @@ async function showSpec(){
   $('#ops').innerHTML=`<div class="item sub">${found.length} of ${data.length} operations · Only reviewed bindings can be published.</div>`+found.map((r,i)=>{
     const detail=r.review||r.reason||advice[r.blocked]||(r.blocked?'Check the parameter definitions and rediscover the updated API.':'')
     const action=r.binding?link('capabilities',r.binding,'','link'):r.args&&id!=='revel'?
-      `<button type="button" data-map="${i}">${r.review?'Review anonymous read':'Add operation'}</button>`:badge(r.flow?'Workflows':r.blocked||'Disabled')
-    return `<div class="item">${badge(r.method)}${info(r.title,r.path+(detail?' · '+detail:'')+(r.flow?' · Available in Workflows':''))}${action}</div>`
+      `<button type="button" data-map="${i}">${r.review?'Review anonymous read':'Add operation'}</button>`:r.flow?'':badge(r.blocked||'Disabled')
+    const workflow=r.flow&&id!=='revel'&&(!r.args||r.review)?
+      `<button type="button" data-workflow="${i}">${r.method==='GET'?'Add authenticated read':'Configure '+r.method}</button>`:''
+    const hint=workflow?(r.method==='GET'?'Store the API credential in Workflows and choose fields for scoped agents.':'Owner approval required for every submission.'):detail
+    return `<div class="item">${badge(r.method)}${info(r.title,r.path+(hint?' · '+hint:''))}${action}${workflow}</div>`
   }).join('')
   $('#ops').onclick=event=>{
+    const wf=event.target.closest('[data-workflow]')
+    if(wf){
+      const row=found[wf.dataset.workflow]
+      workflowChoice={id,path:row.path,method:row.method}
+      return go('workflows').catch(report)
+    }
     const button=event.target.closest('[data-map]')
     if(button)$('#studio').mapRead(found[button.dataset.map])
   }
@@ -198,26 +208,27 @@ function capabilities(){
 }
 function chatgptSetup(service){
  const reads=state.published.flatMap(app=>app.ops.map(op=>app.service+'.'+op.name))
+ if(!service)reads.push(...state.routes.filter(r=>r.flow).map(r=>r.id))
  const agents=state.agents.filter(a=>active(a)&&a.permissions.some(id=>reads.includes(id)&&(!service||id.startsWith(service+'.'))))
  return `<details class="panel pad" data-chatgpt><summary>Connect to ChatGPT</summary>
  <div class="stack">
  <h3>1 · Choose a private agent</h3>
- <p>Test a published read in Playground. In AI agents, create a dedicated key for just the reads you need. Save it in your password manager when shown.</p>
- ${agents.map(a=>info(a.name,names(a.permissions.filter(id=>reads.includes(id)))+' · expires '+when(a.expires)+' AST')).join('')||'<small>No matching active agent yet. Publish a read and create an agent first.</small>'}
+ <p>Choose published reads or explicitly shared workflows. Create a dedicated agent for only the tools you need. Save it in your password manager when shown.</p>
+ ${agents.map(a=>info(a.name,names(a.permissions.filter(id=>reads.includes(id)))+' · expires '+when(a.expires)+' AST')).join('')||'<small>No matching active agent yet. Configure a shared read or proposal in Workflows, then create an agent.</small>'}
  ${service?link('agents','Open AI agents'):button('new','Create agent','plus')}
  <h3>2 · Add a private MCP server in ChatGPT</h3>
  <p>In ChatGPT on the web, open settings for apps or plugins. Enable developer mode if required. Create a private connection with OAuth and automatic client registration. Use this server URL.</p>
  <div class="row"><code style="overflow-wrap:anywhere">${esc(location.origin)}/mcp</code>${button('copyMcp','Copy MCP URL')}</div>
  ${location.protocol!=='https:'?'<small>Deploy to a public HTTPS console before connecting ChatGPT.</small>':''}
  <h3>3 · Review access on ANF</h3>
- <p>Check that the browser returns to ${esc(location.origin)}. Enter your scoped agent key only on that page. Review every listed read and approve. Keep the console key private. Never paste keys into chat.</p>
+ <p>Check that the browser returns to ${esc(location.origin)}. Enter your scoped agent key only on that page. Review every listed tool and approve. Keep the console key private. Never paste keys into chat.</p>
  <h3>4 · Verify in a private chat</h3>
  <p>Select your connection and repeat the Playground request with the same inputs. Compare the returned fields. Keep sharing private. Reconnect after a console restart or key replacement. Revoke the agent here to stop access.</p>
  </div></details>`
 }
 function agents(){
  return title('Give each server-side client its own revocable key.',button('new','Create agent','plus','primary'))+
- `<div class="panel">${head('Registered agents')}${state.agents.map(a=>`<div class="item">${info(a.name,names(a.permissions)+' · '+(a.revoked?'Revoked '+when(a.revoked):'Expires '+when(a.expires))+' AST')}${active(a)?badge('Active','good')+button('revoke','Revoke',null,'warn',a.id):badge(a.revoked?'Revoked':'Expired')}</div>`).join('')||blank('No agents registered','Create a scoped credential to connect your first agent.',button('new','Create agent','plus'))}</div>
+ `<div class="panel">${head('Registered agents')}${state.agents.map(a=>`<div class="item">${info(a.name,names(a.permissions)+' · '+(a.revoked?'Revoked '+when(a.revoked):'Expires '+when(a.expires))+' AST')}${active(a)?badge('Active','good')+button('testMcp','Test ChatGPT connection',null,'',a.id)+button('revoke','Revoke',null,'warn',a.id):badge(a.revoked?'Revoked':'Expired')}</div>`).join('')||blank('No agents registered','Create a scoped credential to connect your first agent.',button('new','Create agent','plus'))}</div>
  ${chatgptSetup()}
  <div class="panel pad stack"><h2>Connect an agent</h2><p>Run these commands on a trusted server with the key stored in ANF_KEY. The browser console has a separate owner session.</p>
  <pre>curl -H "Authorization: Bearer $ANF_KEY" ${esc(state.gatewayOrigin||location.origin)}/v1/capabilities
@@ -459,7 +470,11 @@ async function render(){
  if(page==='registry')await mountDirectory($('#directory'),{api,esc,busy,toast,state,show,modal,freshProof,download})
  if(page==='readiness')await showReadiness($('#checks'))
  if(page==='importer'&&chosen)await showSpec()
- if(page==='workflows')await mountFlows($('#flows'),{state,api,busy,toast,show,modal,selected:chosen})
+ if(page==='workflows'){
+   const choice=workflowChoice
+   workflowChoice=null
+   await mountFlows($('#flows'),{state,api,busy,toast,show,modal,selected:chosen,choice})
+ }
  if(page==='models')setupModels()
  if(page==='builder')await preview()
  if(page==='playground'){setupRun();if(target==='matches'&&$('#op')?.value==='revel.listEvents')await invoke('revel.listEvents',{query:'*'})}
@@ -491,6 +506,12 @@ document.addEventListener('click',async e=>{
  if(!e.target.closest('aside')||e.target.closest('nav a'))$('aside')?.classList.remove('open')
  if(!a||a==='export')return
  if(a==='close')return modal.close()
+ if(a==='testMcp')return busy(b,async()=>{
+   const r=await api('testmcp',{id})
+   show('ChatGPT connection test',r.error?`<p class="warn">${esc(r.error)}</p>`:
+     `<b>${r.tools.length} tools available for authorization</b>${r.tools.map(t=>info(t.title,t.id)).join('')}`)
+   modal.querySelector('.pad').insertAdjacentHTML('beforeend','<small>Local permission and discovery check only. No external API or ChatGPT request was made.</small>')
+ })
  if(a==='copyMcp'){
    try{await navigator.clipboard.writeText(location.origin+'/mcp');b.textContent='Copied'}
    catch{b.textContent='Select and copy the URL manually'}

@@ -7,12 +7,16 @@ import {sandbox,planFlow,resolveStep,validateValue} from './flow-schema.mjs'
 const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const name=p=>'flow-'+p.id
 const readId=p=>name(p)+'.run'
+const prepareId=p=>name(p)+'.prepare'
+const agentId=p=>p.propose?prepareId(p):readId(p)
 const writeId=p=>name(p)+'.commit'
 const token=()=>randomBytes(32).toString('base64url')
 const owner='Workflow owner'
 const fields=(args,key)=>Object.fromEntries(args.map(a=>[a[key],a.format==='date'?'date':'string']))
-export const flowRoutes=plans=>plans.filter(p=>p.share&&!p.write).map(p=>({
-  id:readId(p),app:p.id,service:name(p),name:'run',scope:readId(p),title:p.title,path:'',flow:true,
+export const flowRoutes=plans=>plans.filter(p=>p.draft!=='sandbox'&&
+  (p.write?p.propose===true:p.share&&p.steps.every(s=>s.method==='GET'))).map(p=>({
+  id:agentId(p),app:p.id,service:name(p),name:p.propose?'prepare':'run',scope:agentId(p),
+  proposal:!!p.propose,title:p.propose?'Propose '+p.steps.at(-1).method+' · '+p.title:p.title,path:'',flow:true,
   args:p.inputs.map(a=>({...a,name:a.key})),fields:fields(p.inputs,'key')
 }))
 // Encrypted secrets are separate from the reviewed directory and never serialized in admin responses.
@@ -62,7 +66,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
   }
   async function call(plan,step,request,context){
     const {principal:p,idempotencyKey}=context
-    const post=step.method==='POST',id=post?writeId(plan):readId(plan)
+    const post=step.method!=='GET',id=post?writeId(plan):readId(plan)
     const active=()=>(plan.draft==='sandbox'||destinations.allows(request.url))&&(!post||plan.draft==='sandbox'||canWrite())&&pending(plan.id)===plan&&(p.agentId===owner?permits(p,id,post?'write':'read'):!post&&plan.share&&allowed(p,id))
     check(active())
     if(plan.draft==='sandbox'){
@@ -82,7 +86,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
     if(post)headers['Idempotency-Key']=idempotencyKey
     check(active())
     if(post)check(canWrite(),'Recovery check required')
-    const data=await send(request.url,{method:step.method,headers,body:post?request.body:undefined,active})
+    const data=await send(request.url,{method:step.method,headers,body:post&&!step.noBody?request.body:undefined,active})
     check(active())
     // Never project an echoed credential, even if a long string would be truncated.
     if(secret)check(!JSON.stringify(data).includes(JSON.stringify(secret).slice(1,-1)))
@@ -93,6 +97,15 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
   function compile(plan){
     const end=plan.steps.at(-1)
     const {capabilities,rules}=readDefinition(plan,call)
+    if(plan.write&&plan.propose){
+      // Validation only. No provider calls or approval are possible with this capability.
+      capabilities.prepare={fields:fields(plan.inputs,'key'),description:'Prepare for owner review · '+plan.title,effect:'read',
+        handler(input){
+          for(const f of plan.inputs)validateValue(f,input[f.key])
+          return {validated:true}
+        }}
+      rules.prepare={scopes:[prepareId(plan)]}
+    }
     if(plan.write){
       capabilities.commit={fields:fields(end.args,'name'),description:plan.title+' · approved submission',effect:'write',async handler(input,ctx){
         const body={}
@@ -120,9 +133,31 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
     try{return await current().runtime.invoke(request)}
     finally{grants.delete(credential);tickets.delete(request.approval)}
   }
-  const clean=()=>{for(const [id,r] of reviews)if(!valid(r))reviews.delete(id)}
+  // Short-lived, untrusted suggestions. Only a signed-in owner may start the normal review.
+  const suggestions=new Map()
+  const clean=()=>{
+    for(const [id,r] of reviews)if(!valid(r))reviews.delete(id)
+    for(const [id,r] of suggestions){
+      const plan=pending(r.plan)
+      if(r.until<=Date.now()||!plan?.propose||!destinations.allows(plan.base)||
+        !allowed({tenantId:'anf-staging',agentId:r.agent},prepareId(plan)))suggestions.delete(id)
+    }
+  }
+  function suggest(agent,route,input){
+    clean()
+    const plan=pending(route.app)
+    check(plan?.propose&&plan.write&&route.id===prepareId(plan)&&destinations.allows(plan.base))
+    check(allowed({tenantId:'anf-staging',agentId:agent.id},route.id))
+    check(suggestions.size<64&&[...suggestions.values()].filter(s=>s.agent===agent.id).length<5)
+    const id=randomUUID(),until=Date.now()+300000
+    log(agent.id,'Proposed workflow','pending',id)
+    suggestions.set(id,{id,until,plan:plan.id,agent:agent.id,name:agent.name,input:structuredClone(input)})
+    return {reference:id,until,status:'Pending owner review in ANF Workflows. No API request sent.'}
+  }
   const starting=new Set()
   function install(action){
+    action('suggestions',()=>{clean();return [...suggestions.values()]})
+    action('dismissproposal',({id})=>{check(suggestions.delete(id));log('Owner','Dismissed proposal','cancelled',id)})
     action('flows',()=>({plans:plans(),reversible:records.transactions().filter(r=>!r.parent&&r.status==='completed'),pin:current().pin,sandbox}))
     action('saveflow',async(body,res)=>{
       const draft=body.draft==='sandbox'?sandbox:read('drafts',[]).find(d=>d.id===body.draft)
@@ -144,7 +179,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       auth.requireProof(body)
       const vault=read('flowsecrets',{})
       delete vault[plan.id]
-      replace(plans().filter(x=>x!==plan),vault,readId(plan))
+      replace(plans().filter(x=>x!==plan),vault,agentId(plan))
       clean()
     })
     action('rotateflow',async(body,res)=>{
@@ -158,15 +193,21 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       check(auth.active(res.locals.sid)&&pending(body.id)===plan&&body.pin===current().pin,'Workflow changed')
       const vault=read('flowsecrets',{})
       delete vault[plan.id];vault[next.id]=encrypted
-      replace(plans().map(x=>x===plan?next:x),vault,readId(plan))
+      replace(plans().map(x=>x===plan?next:x),vault,agentId(plan))
       clean()
       return {id:next.id}
     })
-    action('startflow',async({id,input,compensates},res)=>{
+    action('startflow',async({id,input,compensates,proposal},res)=>{
       clean()
       const sid=res.locals.sid,plan=pending(id)
       check(plan,'Workflow unavailable')
+      const suggestion=proposal?suggestions.get(proposal):null
+      if(proposal){
+        check(suggestion&&suggestion.plan===id&&!compensates,'Proposal expired or unavailable')
+        input=suggestion.input
+      }
       check(!starting.has(sid),'Wait for the current request')
+      if(suggestion)suggestions.delete(proposal)
       reviews.delete(sid)
       starting.add(sid)
       let output
@@ -176,7 +217,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       const {results,preview,values}=output.result
       if(!preview)return {ok:true,results}
       const parent=records.link(plan,compensates)
-      const review={sid,id:randomUUID(),plan,values,parent,until:Date.now()+300000}
+      const review={sid,id:randomUUID(),plan,values,parent,suggestion,until:Math.min(Date.now()+300000,suggestion?.until??Infinity)}
       // Only one outstanding review per session. The submitted body comes from this server-side copy.
       reviews.set(sid,review)
       setTimeout(clean,300001).unref()
@@ -191,6 +232,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
     action('commitflow',async(body,res)=>{
       const sid=res.locals.sid,r=reviews.get(sid)
       check(valid(r)&&body.id===r.id&&body.confirm===true&&Object.keys(body).every(k=>['id','confirm','key','code'].includes(k)),'Review expired or changed. Start again.')
+      if(r.suggestion)check(allowed({tenantId:'anf-staging',agentId:r.suggestion.agent},prepareId(r.plan)),'Agent access revoked')
       if(r.plan.draft!=='sandbox'){
         gate()
         destinations.requireOrigin(r.plan.base)
@@ -213,7 +255,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
     }
     return result
   }
-  return {install,compile,permits,verify,claims,approvals,clean,sharedReads}
+  return {install,suggest,compile,permits,verify,claims,approvals,clean,sharedReads}
 }
 
 function readDefinition(plan,call){
@@ -222,9 +264,9 @@ function readDefinition(plan,call){
       const results=[]
       for(const step of plan.steps){
         const req=resolveStep(plan,step,input,results)
-        if(step.method==='POST'){
+        if(step.method!=='GET'){
           check(ctx.principal.agentId===owner)
-          return {results,preview:{method:'POST',url:req.url.href,body:req.body},values:req.values}
+          return {results,preview:{method:step.method,url:req.url.href,body:step.noBody?null:req.body},values:req.values}
         }
         results.push(await call(plan,step,req,ctx))
       }

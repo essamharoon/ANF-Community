@@ -9,13 +9,20 @@ import {consoleApp} from './server.mjs'
 import {example} from './public/studio.js'
 
 for(const [name,redirect_uri] of [
+  ['Workflows','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['ChatGPT','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['Codex','http://127.0.0.1:50327/callback/bF8NVAeo0lFs'],
   ['Codex legacy','http://127.0.0.1:50327/callback']
 ])test(name+' OAuth, scoped MCP reads, refresh and revocation',async t=>{
   const dir=mkdtempSync(tmpdir()+'/anf-mcp-'),origin='https://console.example.org'
   const key=randomBytes(32).toString('hex'),owner=createHash('sha256').update(key).digest('hex')
-  const instance=consoleApp({dir,origin,owner,reader:async()=>({id:1,title:'Hello',hidden:'private'})})
+  const calls=[],secret='test-private-upstream'
+  const sender=async(url,request)=>{
+    calls.push(request)
+    assert.equal(request.headers.Authorization,'Bearer '+secret)
+    return {title:'Hello',hidden:'private'}
+  }
+  const instance=consoleApp({dir,origin,owner,sender,reader:async()=>({id:1,title:'Hello',hidden:'private'})})
   const server=instance.app.listen(0,'127.0.0.1')
   await new Promise(r=>server.once('listening',r))
   t.after(()=>{server.close();instance.close();rmSync(dir,{recursive:true,force:true})})
@@ -24,7 +31,7 @@ for(const [name,redirect_uri] of [
   const post=async(path,body,status=200,form=false,headers={})=>{
     const r=await fetch(host+path,{method:'POST',redirect:'manual',headers:{...headers,...(form?{}:{'content-type':'application/json'})},
       body:form?new URLSearchParams(body):JSON.stringify(body)})
-    if(r.status!==status)assert.fail(path+' '+r.status+' '+(await r.text()).slice(0,180))
+    if(r.status!==status)assert.fail(path+' '+r.status+' '+r.statusText)
     return r
   }
   async function admin(name,body={}){
@@ -43,7 +50,26 @@ for(const [name,redirect_uri] of [
   const request=(await admin('state')).requests[0]
   await admin('review',{id:request.id,pin:request.pin,approve:true})
   assert.equal((await admin('state')).published[0].ops.length,2)
-  const agent=await admin('agent',{name:'Private test',ids:[config.service+'.'+op.name],days:1})
+  const ids=[config.service+'.'+op.name]
+  if(name==='Workflows'){
+    const draft=await admin('import',{spec:{openapi:'3.1.0',info:{title:'Private'},
+      components:{securitySchemes:{access:{type:'http',scheme:'bearer'}}},security:[{access:[]}],
+      paths:{'/api/me/attendee-name-sharing':{get:{},put:{requestBody:{content:{'application/json':{schema:{
+        type:'object',properties:{enabled:{type:'boolean'}},required:['enabled']}}}}}}}}})
+    ids.length=0
+    for(const method of ['GET','PUT']){
+      const step={method,path:'/api/me/attendee-name-sharing',label:'Sharing',root:'',columns:['title'],
+        bindings:method==='GET'?[]:[{name:'enabled',from:'form',label:'Enabled'}]}
+      const plan=await admin('saveflow',{draft:draft.id,steps:[step],title:method+' Sharing',secret,key,
+        confirm:true,share:method==='GET',propose:method==='PUT',pin:(await admin('flows')).pin,base:config.base})
+      ids.push('flow-'+plan.id+(method==='GET'?'.run':'.prepare'))
+    }
+  }
+  const agent=await admin('agent',{name:'Private test',ids,days:1})
+  const check=await admin('testmcp',{id:agent.id})
+  assert.deepEqual(check.tools.map(t=>t.id),ids)
+  assert.equal(calls.length,0)
+  assert.ok(!JSON.stringify(check).includes(secret))
   const mcp=host+'/mcp',resource=origin+'/mcp'
   const challenge=await fetch(mcp)
   assert.equal(challenge.status,401)
@@ -76,7 +102,7 @@ for(const [name,redirect_uri] of [
   await post('/oauth/authorize',credentials,400,true,{...auth,origin:'https://example.com'})
   await post('/oauth/authorize',credentials,400,true,{origin})
   const review=await (await post('/oauth/authorize',credentials,200,true,auth)).text()
-  assert.ok(review.includes(config.service+'.'+op.name)&&!review.includes(agent.key))
+  assert.ok(ids.every(id=>review.includes(id))&&!review.includes(agent.key)&&!review.includes(secret))
   const allow={nonce:nonce(review),approve:'yes'}
   const approved=await post('/oauth/authorize',allow,303,true,auth)
   await post('/oauth/authorize',allow,400,true,auth)
@@ -88,7 +114,7 @@ for(const [name,redirect_uri] of [
   const token=(body,status)=>post('/oauth/token',body,status,true)
   await token({...exchange,code_verifier:'x'.repeat(43)},400)
   await token({...exchange,resource:origin},400)
-  const otherClient=name==='ChatGPT'?'other':'anf-chatgpt'
+  const otherClient=client_id==='anf-chatgpt'?'other':'anf-chatgpt'
   await token({...exchange,client_id:otherClient},400)
   await token({...exchange,redirect_uri:'http://127.0.0.1:50328/callback'},400)
   const first=await (await token(exchange)).json()
@@ -105,14 +131,53 @@ for(const [name,redirect_uri] of [
   t.after(()=>client.close())
   await client.connect(new StreamableHTTPClientTransport(new URL(mcp),{requestInit:{headers}}))
   const {tools}=await client.listTools()
-  assert.equal(tools.length,1)
+  assert.equal(tools.length,ids.length)
+  if(name==='Workflows'){
+    assert.doesNotMatch(JSON.stringify(tools),/test-private-upstream|commit/)
+    assert.equal(tools[1].annotations.readOnlyHint,false)
+    assert.equal((await client.callTool({name:tools[1].name,arguments:{s1_enabled:'invalid'}})).isError,true)
+    const proposed=await client.callTool({name:tools[1].name,arguments:{s1_enabled:'true'}})
+    const proposal=proposed.structuredContent.result.reference
+    const [draft]=await admin('suggestions')
+    assert.equal(draft.id,proposal)
+    const {review}=await admin('startflow',{id:draft.plan,proposal,input:{s1_enabled:'false'}})
+    assert.deepEqual(review.body,{enabled:true})
+    assert.equal(review.method,'PUT')
+    assert.equal(calls.length,0)
+    await post('/admin/commitflow',{id:review.id,confirm:true},400,false,{cookie,origin})
+    assert.equal(calls.length,0)
+    assert.ok((await admin('commitflow',{id:review.id,confirm:true,key})).ok)
+    assert.equal(calls.length,1)
+    assert.equal(calls[0].method,'PUT')
+    assert.deepEqual(calls[0].body,{enabled:true})
+    await post('/admin/commitflow',{id:review.id,confirm:true,key},400,false,{cookie,origin})
+    assert.equal(calls.length,1)
+    assert.deepEqual(await admin('suggestions'),[])
+    delete input.id
+  }
   assert.equal(tools[0].annotations.readOnlyHint,true)
   assert.deepEqual(tools[0].inputSchema.required,Object.keys(input))
   assert.equal((await client.callTool({name:'unknown',arguments:{}})).isError,true)
   const result=await client.callTool({name:tools[0].name,arguments:input})
   assert.match(JSON.stringify(result),/Hello/)
   assert.doesNotMatch(JSON.stringify(result),/hidden|private/)
+  if(name==='Workflows'){
+    assert.equal(calls.length,2)
+    assert.equal(calls[1].method,'GET')
+    assert.ok(!JSON.stringify(result).includes(secret))
+  }
+  let pendingReview
+  if(name==='Workflows'){
+    const draft=await client.callTool({name:tools[1].name,arguments:{s1_enabled:'false'}})
+    const proposal=draft.structuredContent.result.reference
+    const [{plan}]=await admin('suggestions')
+    pendingReview=(await admin('startflow',{id:plan,proposal})).review
+  }
   await admin('revoke',{id:agent.id})
+  if(pendingReview){
+    await post('/admin/commitflow',{id:pendingReview.id,confirm:true,key},400,false,{cookie,origin})
+    assert.equal(calls.length,2)
+  }
   assert.equal((await fetch(mcp,{headers})).status,401)
   await token({...refresh,refresh_token:next.refresh_token},400)
 })
