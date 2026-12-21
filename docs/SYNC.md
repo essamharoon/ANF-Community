@@ -1,5 +1,7 @@
 # Configure ANF once and scale the agent gateway
 
+[Environment variable reference](ENVIRONMENT.md) covers defaults, required values, generated secrets and which deployment uses each setting.
+
 **Updates** · Click the version in the console to check GitHub Releases. [Configure paired Coolify updates and rollback](UPDATES.md) for the synced console and gateway.
 
 Use [combined Compose](../docker-compose.synced.yaml) for one console and a stateless HTTP gateway. Publish services and manage agent keys in the console. Every gateway worker uses the same approved reads, permissions and revocations, including workers added later.

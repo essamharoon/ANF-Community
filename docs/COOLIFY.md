@@ -1,5 +1,7 @@
 # Install the ANF Community console on Coolify
 
+[Environment variable reference](ENVIRONMENT.md) covers defaults, required values, generated secrets and which deployment uses each setting.
+
 **Updates** · Click the version in the console to check GitHub Releases. [Configure paired Coolify updates and rollback](UPDATES.md) for the synced console and gateway.
 
 **Want to scale agent reads?** Use [automatic console sync](SYNC.md) with `/docker-compose.synced.yaml`. Set the PostgreSQL URL once, confirm separate console and gateway HTTPS domains and manage reads and keys in the console. The [standalone gateway](GATEWAY.md) is for independently managed host code and grants.

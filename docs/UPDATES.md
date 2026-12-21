@@ -1,5 +1,7 @@
 # Check releases and update ANF on Coolify
 
+[Environment variable reference](ENVIRONMENT.md) covers defaults, required values, generated secrets and which deployment uses each setting.
+
 Click the version badge or open **Settings → Updates**. The sidebar shows the installed version and a notice when a newer release is available. The build ID distinguishes different commits with the same version. Use **Check for updates** to refresh the result. The console shares checks for one minute.
 
 ## Release checks
