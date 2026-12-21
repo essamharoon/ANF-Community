@@ -249,3 +249,16 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
 #journeyFoot{position:sticky;bottom:0;padding:12px 0;background:var(--bg);border-top:1px solid var(--line);z-index:2}
 #journey .relatedLookup{padding:14px;background:var(--bg);border-radius:9px;min-width:0}
 #journey .relatedLookup select{max-width:100%}
+
+/* Integration assistant */
+#assistant [hidden]{display:none!important}
+#assistant :is(code,small,label,p,b){overflow-wrap:anywhere}
+.ai-modes,.ai-fields{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ai-modes button[aria-pressed=true]{background:var(--dark);color:var(--mint)}
+.ai-card{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.ai-card:has(.include:checked),.ai-card:has(.grant:checked){border-color:var(--green);background:#f5fcf8}
+.ai-fields{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+#assistant .row{flex-wrap:wrap}
+#assistant a{color:var(--green);text-decoration:underline}
+#assistant textarea{min-height:92px}
+@media(max-width:650px){.ai-fields,.ai-modes{grid-template-columns:1fr}.ai-card{padding:12px}}

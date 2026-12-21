@@ -1,3 +1,4 @@
+import {mountAssistant} from './assistant.js'
 import {mountDirectory} from './directory.js'
 import {mountModules,sections} from './modules.js'
 import {mountFlows} from './workflows.js'
@@ -7,6 +8,7 @@ const $=s=>document.querySelector(s)
 const root=$('#root'), modal=$('#modal')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const icons={
+ assistant:'M12 3v4m0 10v4M3 12h4m10 0h4M12 7l5 5-5 5-5-5z',
  registry:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20',
  readiness:'M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6z M8 12l3 3 5-6',
  modules:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17h7m-3.5-3.5v7',
@@ -36,7 +38,7 @@ const brand='<div class="brand"><img src="/mark.svg" alt="">ANF <span>Admin cons
 const mesh=`<svg class="mesh" aria-hidden="true" viewBox="0 0 720 390" preserveAspectRatio="xMidYMid slice" fill="none">
 <defs><linearGradient id="m"><stop stop-color="#81f3bb" stop-opacity=".04"/><stop offset=".45" stop-color="#9cffc4"/><stop offset="1" stop-color="#5cc7a6" stop-opacity=".5"/></linearGradient><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#a0ffd4" opacity=".22"/></pattern></defs>
 <rect width="100%" height="100%" fill="url(#dots)"/>${Array.from({length:54},(_,i)=>`<path d="M -30 ${220+i*2.6} C 180 ${490-i*7}, 250 ${-185+i*8}, 418 ${110+i*3} S 620 ${460-i*7}, 782 ${46+i*4}" stroke="url(#m)" stroke-width=".86"/>`).join('')}</svg>`
-const tabs={overview:'Overview',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',builder:'UI builder',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
+const tabs={overview:'Overview',assistant:'AI Connect',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',builder:'UI builder',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
 let workflowChoice
 let state,page,timeout,epoch=0,chosen='',draftQuery='*'
 const when=d=>new Date(d).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'})
@@ -135,7 +137,7 @@ function importer(){
  <div class="panel pad controls"><label>Application<select id="sel">${sources.map(d=>`<option value="${esc(d.id)}" ${d.id===chosen?'selected':''}>${esc(d.title)}${d.created?' · '+esc(when(d.created)):''}</option>`).join('')}</select></label>
  <button id="startover">← Back to discovery</button></div>
  ${discoverySummary(state.drafts.find(d=>d.id===chosen))}
- <div class="apart"><small>Need credentials, forms or write actions?</small>${link('workflows','Open workflows','workflows')}</div></div>
+ <div class="apart"><small>Describe your goal or configure operations manually.</small>${link('assistant','AI Connect','assistant')}${link('workflows','Open workflows','workflows')}</div></div>
  <div id="studio" class="stack"></div>
  <div class="panel" id="operations" data-stage="2" ${chosen?'':'hidden'}><div class="head controls"><label>Filter operations<input id="filter" type="search" placeholder="Path, title or method"></label>${button('export','Export review','out')}</div><div id="ops"></div></div>
  <div id="journeyFoot" class="stack" hidden><p class="warn" role="alert"></p><div class="apart"><button id="back">← Back</button><button id="next" class="primary">Next →</button></div></div></div>`
@@ -451,7 +453,7 @@ function workflows(){
  return title('Design forms, connect authenticated APIs and approve changes.')+'<div id="flows" class="stack">Loading workflows…</div>'
 }
 const modulePage=()=>'<div class="stack" id="cmPanel">Loading modules…</div>'
-const pages={registry:()=>title('Help agents find a service without granting access to it.')+'<div id="directory" class="stack"></div>',readiness,modules:modulePage,...Object.fromEntries(sections.map(k=>[k,modulePage])),overview,applications,importer,workflows,capabilities,agents,approvals,playground,builder,models,audit,settings}
+const pages={assistant:()=>title('Describe your integration, review the proposed tools and connect your agent.')+'<div id="assistant" class="stack">Loading assistant…</div>',registry:()=>title('Help agents find a service without granting access to it.')+'<div id="directory" class="stack"></div>',readiness,modules:modulePage,...Object.fromEntries(sections.map(k=>[k,modulePage])),overview,applications,importer,workflows,capabilities,agents,approvals,playground,builder,models,audit,settings}
 async function render(){
  let v=++epoch
  let target=location.hash.slice(1)
@@ -467,6 +469,7 @@ async function render(){
  window.scrollTo(0,0)
  if(page==='settings')void deploymentPanel($('#deployment'))
  if(pages[page]===modulePage)await mountModules($('#cmPanel'),{page,state,api,modal,show,busy,toast,download,refresh:render})
+ if(page==='assistant')await mountAssistant($('#assistant'),{api,state,busy,show,modal,chosen,toast})
  if(page==='registry')await mountDirectory($('#directory'),{api,esc,busy,toast,state,show,modal,freshProof,download})
  if(page==='readiness')await showReadiness($('#checks'))
  if(page==='importer'&&chosen)await showSpec()
