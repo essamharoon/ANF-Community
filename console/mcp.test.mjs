@@ -8,7 +8,11 @@ import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/st
 import {consoleApp} from './server.mjs'
 import {example} from './public/studio.js'
 
-test('Private ChatGPT OAuth, scoped MCP reads, refresh and revocation',async t=>{
+for(const [name,redirect_uri] of [
+  ['ChatGPT','https://chatgpt.com/connector_platform_oauth_redirect'],
+  ['Codex','http://127.0.0.1:50327/callback/bF8NVAeo0lFs'],
+  ['Codex legacy','http://127.0.0.1:50327/callback']
+])test(name+' OAuth, scoped MCP reads, refresh and revocation',async t=>{
   const dir=mkdtempSync(tmpdir()+'/anf-mcp-'),origin='https://console.example.org'
   const key=randomBytes(32).toString('hex'),owner=createHash('sha256').update(key).digest('hex')
   const instance=consoleApp({dir,origin,owner,reader:async()=>({id:1,title:'Hello',hidden:'private'})})
@@ -47,7 +51,13 @@ test('Private ChatGPT OAuth, scoped MCP reads, refresh and revocation',async t=>
   assert.equal((await (await fetch(host+'/.well-known/oauth-protected-resource/mcp')).json()).resource,resource)
   const issuer=await (await fetch(host+'/.well-known/oauth-authorization-server')).json()
   assert.equal(issuer.issuer,origin)
-  const redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect'
+  for(const uri of ['http://127.0.0.1:0/callback','http://127.0.0.1:65536/callback',
+    'http://127.0.0.1:5000/callback?next=x','http://127.0.0.1:5000/callback#x',
+    'http://127.0.0.1:5000/callback/../callback','http://127.0.0.1:5000/callback/%2F',
+    'http://127.0.0.1:5000@evil.example/callback','http://127.0.0.1.evil.example:5000/callback',
+    'http://localhost:5000/callback','http://127.1:5000/callback','http://10.0.0.1:5000/callback'])
+    await post('/oauth/register',{redirect_uris:[uri]},400)
+  await post('/oauth/register',{redirect_uris:[redirect_uri,redirect_uri]},400)
   await post('/oauth/register',{redirect_uris:[redirect_uri+'.evil']},400)
   const {client_id}=await (await post('/oauth/register',{redirect_uris:[redirect_uri]},201)).json()
   const code_verifier=randomBytes(32).toString('base64url')
@@ -56,7 +66,10 @@ test('Private ChatGPT OAuth, scoped MCP reads, refresh and revocation',async t=>
   const begin=q=>fetch(host+'/oauth/authorize?'+new URLSearchParams({...query,...q}))
   for(const q of [{resource:origin},{redirect_uri:'https://example.com'},{code_challenge_method:'plain'},{scope:'write'}])
     assert.equal((await begin(q)).status,400)
+  assert.equal((await begin({redirect_uri:'http://127.0.0.1:5000/callback/different'})).status,400)
   const start=await begin()
+  assert.equal(start.status,200)
+  assert.ok(start.headers.get('content-security-policy').endsWith(' '+redirect_uri))
   const auth={cookie:start.headers.get('set-cookie').split(';')[0],origin}
   const nonce=html=>html.match(/name="nonce" value="([^"]+)"/)[1]
   const credentials={nonce:nonce(await start.text()),key:agent.key}
@@ -75,9 +88,13 @@ test('Private ChatGPT OAuth, scoped MCP reads, refresh and revocation',async t=>
   const token=(body,status)=>post('/oauth/token',body,status,true)
   await token({...exchange,code_verifier:'x'.repeat(43)},400)
   await token({...exchange,resource:origin},400)
+  const otherClient=name==='ChatGPT'?'other':'anf-chatgpt'
+  await token({...exchange,client_id:otherClient},400)
+  await token({...exchange,redirect_uri:'http://127.0.0.1:50328/callback'},400)
   const first=await (await token(exchange)).json()
   await token(exchange,400)
   const refresh={client_id,resource,grant_type:'refresh_token',refresh_token:first.refresh_token}
+  await token({...refresh,client_id:otherClient},400)
   const next=await (await token(refresh)).json()
   await token(refresh,400)
   const headers={authorization:'Bearer '+next.access_token}
