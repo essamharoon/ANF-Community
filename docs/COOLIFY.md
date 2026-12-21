@@ -1,5 +1,7 @@
 # Install the ANF Community console on Coolify
 
+**[Connect your published API privately to ChatGPT](MCP.md)** · In **AI agents → Connect to ChatGPT**, copy the console’s `/mcp` URL. Add it as a private OAuth connection, approve the reads on ANF and compare a real call with Playground. No extra environment variables are required.
+
 [Environment variable reference](ENVIRONMENT.md) covers defaults, required values, generated secrets and which deployment uses each setting.
 
 **Updates** · Click the version in the console to check GitHub Releases. [Configure paired Coolify updates and rollback](UPDATES.md) for the synced console and gateway.

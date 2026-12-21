@@ -4,6 +4,8 @@
 
 ANF is the framework. An **Agent Channel** is the interface you build with it, alongside your website and mobile app. All three can call the same business services. Your backend keeps control of data, permissions and business rules.
 
+**[Connect your API privately to ChatGPT](docs/MCP.md)** · Publish a read, create a scoped agent and open **AI agents → Connect to ChatGPT**. The console serves native MCP over HTTPS with OAuth.
+
 ```mermaid
 flowchart LR
     People --> Web[Website] --> API[Existing business services]

@@ -110,8 +110,42 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         page.click('#request-publication')
         page.click('[data-action=approve]')
         step(7)
+        page.click('[data-chatgpt] summary')
+        expect(page.locator('[data-chatgpt] code')).to_have_text(origin+'/mcp')
+        expect(page.locator('[data-chatgpt]')).to_contain_text('OAuth')
+        expect(page.locator('[data-chatgpt]')).to_contain_text('No matching active agent')
         page.click('[data-action=try]')
         expect(page.locator('h1')).to_have_text('Playground')
+        page.goto(origin+'/#agents')
+        page.locator('[data-action=new]').first.click()
+        page.fill('#agent [name=name]', 'Private reader')
+        page.locator('#agent [name=ids]').first.check()
+        page.click('#agent button.primary')
+        agent_key=page.locator('dialog code.key').inner_text()
+        assert agent_key.startswith('anf_')
+        page.reload()
+        page.click('[data-chatgpt] summary')
+        expect(page.locator('[data-chatgpt]')).to_contain_text('Private reader')
+        # Keep the browser handoff entirely local, including the callback.
+        from urllib.parse import urlencode, urlsplit, parse_qs
+        callback='https://chatgpt.com/connector_platform_oauth_redirect'
+        cdp=page.context.new_cdp_session(page)
+        cdp.on('Fetch.requestPaused',lambda event: cdp.send('Fetch.fulfillRequest',{
+            'requestId':event['requestId'],'responseCode':200,
+            'responseHeaders':[{'name':'Content-Type','value':'text/plain'}],'body':'RG9uZQ=='}))
+        cdp.send('Fetch.enable',{'patterns':[{'urlPattern':'https://chatgpt.com/*'}]})
+        page.goto(origin+'/oauth/authorize?'+urlencode({
+            'client_id':'anf-chatgpt','response_type':'code','resource':origin+'/mcp',
+            'state':'test','redirect_uri':callback,'code_challenge_method':'S256',
+            'code_challenge':secrets.token_urlsafe(32)}))
+        page.fill('input[name=key]',agent_key)
+        page.click('button')
+        expect(page.locator('form')).to_contain_text('Private reader')
+        assert agent_key not in page.content()
+        page.click('[name=approve]')
+        page.wait_for_url(callback+'*',timeout=5000)
+        query=parse_qs(urlsplit(page.url).query)
+        assert query['iss']==[origin] and query['state']==['test'] and query['code']
         assert not errors,errors
         browser.close()
         print('Passed all seven steps with a local catalog fixture.')

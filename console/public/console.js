@@ -196,9 +196,29 @@ function capabilities(){
  ${state.published.map(d=>`<div class="panel">${head(d.title,button('spec','Edit mapping',null,'',d.id))}${state.routes.filter(r=>r.app===d.id).map(r=>`<div class="item">${info(r.title,r.id)}${badge('Published','good')}</div>`).join('')}</div>`).join('')}
  <div class="panel pad stack"><h2>Publish an operation</h2><p>Review public reads in the API importer. Use Workflows for authenticated reads and owner-approved submissions.</p><div class="row">${link('importer','Import API')}${link('models','Preview AI tools')}</div></div>`
 }
+function chatgptSetup(service){
+ const reads=state.published.flatMap(app=>app.ops.map(op=>app.service+'.'+op.name))
+ const agents=state.agents.filter(a=>active(a)&&a.permissions.some(id=>reads.includes(id)&&(!service||id.startsWith(service+'.'))))
+ return `<details class="panel pad" data-chatgpt><summary>Connect to ChatGPT</summary>
+ <div class="stack">
+ <h3>1 · Choose a private agent</h3>
+ <p>Test a published read in Playground. In AI agents, create a dedicated key for just the reads you need. Save it in your password manager when shown.</p>
+ ${agents.map(a=>info(a.name,names(a.permissions.filter(id=>reads.includes(id)))+' · expires '+when(a.expires)+' AST')).join('')||'<small>No matching active agent yet. Publish a read and create an agent first.</small>'}
+ ${service?link('agents','Open AI agents'):button('new','Create agent','plus')}
+ <h3>2 · Add a private MCP server in ChatGPT</h3>
+ <p>In ChatGPT on the web, open settings for apps or plugins. Enable developer mode if required. Create a private connection with OAuth and automatic client registration. Use this server URL.</p>
+ <div class="row"><code style="overflow-wrap:anywhere">${esc(location.origin)}/mcp</code>${button('copyMcp','Copy MCP URL')}</div>
+ ${location.protocol!=='https:'?'<small>Deploy to a public HTTPS console before connecting ChatGPT.</small>':''}
+ <h3>3 · Review access on ANF</h3>
+ <p>Check that the browser returns to ${esc(location.origin)}. Enter your scoped agent key only on that page. Review every listed read and approve. Keep the console key private. Never paste keys into chat.</p>
+ <h3>4 · Verify in a private chat</h3>
+ <p>Select your connection and repeat the Playground request with the same inputs. Compare the returned fields. Keep sharing private. Reconnect after a console restart or key replacement. Revoke the agent here to stop access.</p>
+ </div></details>`
+}
 function agents(){
  return title('Give each server-side client its own revocable key.',button('new','Create agent','plus','primary'))+
  `<div class="panel">${head('Registered agents')}${state.agents.map(a=>`<div class="item">${info(a.name,names(a.permissions)+' · '+(a.revoked?'Revoked '+when(a.revoked):'Expires '+when(a.expires))+' AST')}${active(a)?badge('Active','good')+button('revoke','Revoke',null,'warn',a.id):badge(a.revoked?'Revoked':'Expired')}</div>`).join('')||blank('No agents registered','Create a scoped credential to connect your first agent.',button('new','Create agent','plus'))}</div>
+ ${chatgptSetup()}
  <div class="panel pad stack"><h2>Connect an agent</h2><p>Run these commands on a trusted server with the key stored in ANF_KEY. The browser console has a separate owner session.</p>
  <pre>curl -H "Authorization: Bearer $ANF_KEY" ${esc(state.gatewayOrigin||location.origin)}/v1/capabilities
 curl -H "Authorization: Bearer $ANF_KEY" -H "Content-Type: application/json" -d @request.json ${esc(state.gatewayOrigin||location.origin)}/v1/invoke</pre>
@@ -243,7 +263,7 @@ function approvals(){
  <div class="panel pad stack"><h2>${esc(published.title)} is published</h2>
  <p>Try the read in Playground. Create a short-lived agent key with only the permissions you need. Store it on your server and keep the console key private.</p>
  <div class="row">${button('try','Try in Playground','playground','primary',published.service+'.'+published.ops[0].name)}${link('agents','AI agents')}${link('models','AI tools')}</div>
- <details><summary>Connect to ChatGPT</summary><p>For a private ChatGPT app, connect a supported remote MCP server that calls your gateway with scoped access. The gateway REST URL cannot be used as an MCP server. For your own OpenAI application, use AI tools to export definitions and execute calls on your server.</p></details></div></section>`:
+ ${chatgptSetup(published.service)}</div></section>`:
  latest?.connector&&latest.status==='Pending'?progress(6):''
  return title('Review publication changes for this workspace.')+next+
  `<div class="panel">${head('Policy reviews',badge(pending().length+' pending'))}${state.requests.map(r=>`<div class="pad stack"><div class="apart">${info((r.title||'Revel')+' · '+when(r.at)+' AST',r.id.slice(0,8))}${badge(r.connector&&!r.next&&r.status==='Published'?'Unpublished':r.status,r.status==='Published'?'good':'')}</div>
@@ -471,6 +491,11 @@ document.addEventListener('click',async e=>{
  if(!e.target.closest('aside')||e.target.closest('nav a'))$('aside')?.classList.remove('open')
  if(!a||a==='export')return
  if(a==='close')return modal.close()
+ if(a==='copyMcp'){
+   try{await navigator.clipboard.writeText(location.origin+'/mcp');b.textContent='Copied'}
+   catch{b.textContent='Select and copy the URL manually'}
+   return
+ }
  if(a==='copyOtp'){
    const seed=$('#enable .key')?.textContent
    if(!seed)return
@@ -479,7 +504,7 @@ document.addEventListener('click',async e=>{
    catch{b.textContent='Copy the setup key above manually'}
    return
  }
- if(a==='copy'){try{await navigator.clipboard.writeText($('.key').textContent);b.textContent='Copied'}catch{b.textContent='Select the key above to copy'}return}
+ if(a==='copy'){try{await navigator.clipboard.writeText($('dialog .key').textContent);b.textContent='Copied'}catch{b.textContent='Select the key above to copy'}return}
  if(a==='checkUpdates')return busy(b,async()=>{await api('checkupdates');await render()})
  if(a==='paired'){
    const u=state.release.updates,d=state.deployment

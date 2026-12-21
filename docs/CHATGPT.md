@@ -1,5 +1,7 @@
 # Try ANF with ChatGPT and an interactive room finder
 
+**[Connect your published API privately to ChatGPT](MCP.md)** · In **AI agents → Connect to ChatGPT**, copy the console’s `/mcp` URL. Add it as a private OAuth connection, approve the reads on ANF and compare a real call with Playground. No extra environment variables are required.
+
 A customer wants a meeting room for six in Riyadh. The application owns availability and price. ANF authorizes one read, `rooms.find`. ChatGPT can compare the results, and a person can select a card without making a booking.
 
 **What ran on 19 December 2026** · A real ChatGPT web conversation used a manual JSON relay. A separate automatic test used the official MCP TypeScript client over Streamable HTTP and a local browser host. The screenshots below identify each surface. Native widget rendering inside a signed-in ChatGPT workspace is still a separate acceptance check.

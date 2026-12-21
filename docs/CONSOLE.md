@@ -1,5 +1,7 @@
 # ANF Admin Console
 
+**[Connect your published API privately to ChatGPT](MCP.md)** · In **AI agents → Connect to ChatGPT**, copy the console’s `/mcp` URL. Add it as a private OAuth connection, approve the reads on ANF and compare a real call with Playground. No extra environment variables are required.
+
 This single-owner staging workspace runs at [console.anf.eh4.me](https://console.anf.eh4.me/). It embeds the ANF SDK and exposes its own HTTP gateway under `/v1`. The existing standalone process at `anf.eh4.me` has separate configuration and credentials.
 
 For a fresh application-neutral workspace, follow [ANF Community](COMMUNITY.md). The following section covers the optional Revel staging integration.

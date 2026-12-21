@@ -1,3 +1,4 @@
+import {mountMcp} from './mcp.mjs'
 import {discover} from './discover.mjs'
 import {publisher,syncMode} from '../scripts/gateway/sync.mjs'
 import {deployment} from './deployment.mjs'
@@ -114,13 +115,15 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
       live=next
     }
   })
+  const proofs=new Map()
+  const agent=digest=>db.prepare("SELECT id,name,permissions,expires FROM agents WHERE digest=? AND revoked IS NULL AND expires>?").get(digest,Date.now())
   const identity={async verify(c){
     if(c.startsWith('delegated_'))return access.verify(c)
     const grant=flow.verify(c)
     if(grant)return grant
     if(c===monitor)return {tenantId:'anf-staging',agentId:'Health monitor',scopes:scopes(['revel.listEvents'])}
     if(c===playKey)return {tenantId:'anf-staging',agentId:'Playground',scopes:scopes(enabled())}
-    const a=db.prepare('SELECT id,permissions FROM agents WHERE digest=? AND revoked IS NULL AND expires>?').get(hash(c),Date.now())
+    const a=agent(proofs.get(c)??hash(c))
     return a?{tenantId:'anf-staging',agentId:a.id,scopes:scopes(JSON.parse(a.permissions))}:null
   }}
   const counters=new SqliteQuota(dir+'/quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600,agent:90,user:60},write:{tenant:1,agent:1,user:1}})
@@ -229,6 +232,7 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
   })
   app.use(stats.record)
   app.use(traffic(proxy))
+  mountMcp(app,{origin,agent,proofs,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
