@@ -1,3 +1,4 @@
+import {eligible} from './assistant.mjs'
 import {randomBytes,randomUUID,createCipheriv,createDecipheriv,createHash} from 'node:crypto'
 import {defineService,setPermissions,approvalBinding} from '../src/core.ts'
 import {secretFile} from './recovery.mjs'
@@ -159,6 +160,35 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
     action('suggestions',()=>{clean();return [...suggestions.values()]})
     action('dismissproposal',({id})=>{check(suggestions.delete(id));log('Owner','Dismissed proposal','cancelled',id)})
     action('flows',()=>({plans:plans(),reversible:records.transactions().filter(r=>!r.parent&&r.status==='completed'),pin:current().pin,sandbox}))
+    // Rebuild every binding against the stored spec. Only the owner submits this
+    // request. Model output is never a credential, a grant or a network call.
+    action('savebatch',async(body,res)=>{
+      const draft=read('drafts',[]).find(d=>d.id===body.draft)
+      const {items,pin}=body
+      check(draft&&pin===current().pin&&Array.isArray(items)&&items.length>=1&&items.length<=8&&
+        plans().length+items.length<=32&&body.confirm===true,'Review 1–8 tools, check capacity and refresh if the workspace changed.')
+      gate()
+      const next=items.map(item=>{
+        const plan=planFlow(draft,{title:item.title,steps:item.steps,base:body.base,confirm:true,
+          share:item.share===true,propose:item.propose===true})
+        check(plan.steps.every(step=>eligible(draft.rows.find(r=>r.path===step.path&&r.method===step.method))),
+          'This operation is unavailable in AI Connect.')
+        check(plan.write?plan.propose&&!plan.share:plan.share&&!plan.propose,'Only shared reads and owner-reviewed proposals are supported.')
+        return plan
+      })
+      const schemes=new Set(next.map(p=>p.auth).filter(x=>x!=='none'))
+      check(schemes.size<=1,'Select operations using a single credential type.')
+      destinations.requireOrigin(next[0].base)
+      auth.requireProof(body)
+      const sealed=[]
+      for(const plan of next)if(plan.auth!=='none')sealed.push([plan.id,await seal(plan,keyFile,body.secret)])
+      check(auth.active(res.locals.sid)&&pin===current().pin&&read('drafts',[]).some(d=>d.id===draft.id),'Workspace changed. Refresh first.')
+      destinations.requireOrigin(next[0].base)
+      const vault=read('flowsecrets',{})
+      for(const [id,value] of sealed)vault[id]=value
+      replace([...plans(),...next],vault,null)
+      return {tools:next.map(p=>({id:p.id,title:p.title,capability:agentId(p),write:p.write,inputs:p.inputs.map(a=>({key:a.key,label:a.label,type:a.type}))}))}
+    })
     action('saveflow',async(body,res)=>{
       const draft=body.draft==='sandbox'?sandbox:read('drafts',[]).find(d=>d.id===body.draft)
       check(plans().length<32&&body.pin===current().pin&&draft,'Check the selected application and refresh the workflow list')

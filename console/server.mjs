@@ -1,3 +1,4 @@
+import {installAssistant} from './assistant.mjs'
 import {mountMcp} from './mcp.mjs'
 import {discover} from './discover.mjs'
 import {publisher,syncMode} from '../scripts/gateway/sync.mjs'
@@ -35,7 +36,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -159,7 +160,7 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
     return {apps,shared,designs:designs(),revel:revelEnabled?{enabled:config().enabled,theme:theme()}:null,
       agents:issued.map(a=>({id:a.id,digest:a.digest,expires:a.expires,scopes:scopes(JSON.parse(a.permissions))}))}
   }):null
-  const syncedActions=new Set(['review','agent','revoke','design','saveflow','rotateflow','deleteflow','pause','connect','theme'])
+  const syncedActions=new Set(['review','agent','revoke','design','saveflow','savebatch','rotateflow','deleteflow','pause','connect','theme'])
   const moduleQuota=new SqliteQuota(dir+'/modules-quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600,agent:90,user:60},write:{tenant:40,agent:30,user:30}})
   const modules=community({db,read,save,log,tx,auth,flow,quota:moduleQuota,ops:records,federation:access,evidence:chain,destinations})
   const app=express()
@@ -262,6 +263,19 @@ export function consoleApp({dir,owner,syncEnv,updateEnv,updateTransport,discover
   installDirectory({app,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)
+  installAssistant({action,read,active:auth.active,log,env:aiEnv,send:aiTransport,
+    diagnostics:draft=>{
+      const issues=[]
+      if(protectedOwner&&!auth.status().mfa)issues.push('mfa')
+      if(sync&&!sync.healthy())issues.push('sync')
+      if(read('requests',[]).some(r=>r.status==='Pending'))issues.push('pending')
+      if(draft){
+        if(!draft.base)issues.push('noBase')
+        else if(!destinations.allows(draft.base))issues.push('origin')
+        if(!draft.workflowCount)issues.push('unsupported')
+      }
+      return issues
+    }})
   action('testmcp',async({id},res)=>{
     const row=db.prepare('SELECT digest FROM agents WHERE id=? AND revoked IS NULL AND expires>?').get(id,Date.now())
     ok(row,'Choose an active agent.')

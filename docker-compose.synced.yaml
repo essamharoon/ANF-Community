@@ -8,6 +8,10 @@ services:
       # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
       SERVICE_FQDN_CONSOLE_8080:
       ANF_CONSOLE_ORIGIN: ${ANF_CONSOLE_ORIGIN:-}
+      ANF_AI_PROVIDER: ${ANF_AI_PROVIDER:-local}
+      ANF_AI_MODEL: ${ANF_AI_MODEL:-}
+      ANF_AI_KEY: ${ANF_AI_KEY:-}
+      ANF_AI_HOST: ${ANF_AI_HOST:-}
       ANF_COOLIFY_PROXY: ${ANF_COOLIFY_PROXY:-auto}
       ANF_UPDATE_CHECK: ${ANF_UPDATE_CHECK:-true}
       ANF_UPDATE_INTERVAL: ${ANF_UPDATE_INTERVAL:-24h}
