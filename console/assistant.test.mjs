@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
@@ -55,7 +56,7 @@ async function setup(t,provider='openai'){
   const request={draft,mode:'workflow',goal:'Find customer then list orders',ai:true,confirm:true}
   const save=async(plans,patch={},status=200)=>post('savebatch',{draft,pin:(await post('flows')).pin,key,base,secret,confirm:true,
     items:plans.map(p=>({...p,share:!p.write,propose:p.write})),...patch},status)
-  return {post,save,request,requests,calls,fixture,host}
+  return {post,save,request,requests,calls,fixture,host,dir}
 }
 test('Local planning, model validation, owner approval, linked reads and scoped MCP discovery',async t=>{
   const {post,save,request,requests,calls,host}=await setup(t)
@@ -122,14 +123,63 @@ test('Independent tools save together. Writes are proposals only. Diagnose witho
   assert.deepEqual([calls.length,requests.length],[0,0])
   assert.equal((await post('aistatus')).provider,null)
 })
-for(const provider of ['openai','gemini','azure','claude','ollama'])test(provider+' adapter uses fixed destination, scoped headers and no redirect',async t=>{
+for(const provider of ['openai','gemini','azure','claude','ollama','openrouter'])test(provider+' adapter uses fixed destination, scoped headers and no redirect',async t=>{
   const {post,request,requests}=await setup(t,provider)
   const plan=await post('aiplan',request)
   assert.equal(plan.provider,provider)
   const {url,opts}=requests[0]
   assert.equal(opts.redirect,'error')
-  assert.equal(new URL(url).hostname,{openai:'api.openai.com',claude:'api.anthropic.com',azure:'test.openai.azure.com',gemini:'generativelanguage.googleapis.com',ollama:'127.0.0.1'}[provider])
+  assert.equal(new URL(url).hostname,{openrouter:'openrouter.ai',openai:'api.openai.com',claude:'api.anthropic.com',azure:'test.openai.azure.com',gemini:'generativelanguage.googleapis.com',ollama:'127.0.0.1'}[provider])
   if(provider==='ollama')assert.ok(!JSON.stringify(opts.headers).includes(modelKey))
   else assert.ok(JSON.stringify(opts.headers).includes(modelKey))
   assert.equal(providerConfig({ANF_AI_PROVIDER:'azure',ANF_AI_HOST:'example.com',ANF_AI_KEY:modelKey,ANF_AI_MODEL:'test'}).invalid,true)
+})
+
+test('Owner saves multiple models and only sends the selected key after opt-in',async t=>{
+  const {post,request,requests,dir}=await setup(t)
+  const settings={key,provider:'openrouter',model:'maker/my-model',apiKey:'router-private-only'}
+  await post('aimodel',{...settings,key:'wrong'},400)
+  const saved=await post('aimodel',settings)
+  assert.equal(saved.profiles.length,1)
+  assert.equal(saved.profiles[0].model,settings.model)
+  assert.ok(!JSON.stringify(saved).includes(settings.apiKey))
+  const db=new DatabaseSync(dir+'/admin.db')
+  t.after(()=>db.close())
+  const raw=db.prepare("SELECT v FROM state WHERE k='aiProfiles'").get().v
+  assert.ok(JSON.parse(raw)[0].sealed&&!raw.includes(settings.apiKey))
+  await post('aimodel',settings,400)
+  const other=await post('aimodel',{key,provider:'ollama',model:'test:7b',host:'ollama'})
+  assert.equal(other.profiles.length,2)
+  await post('aiplan',{...request,profile:saved.added,confirm:false},400)
+  await post('aiplan',{...request,profile:saved.added,ai:false})
+  assert.equal(requests.length,0)
+  await post('aiplan',{...request,profile:saved.added})
+  await post('aiplan',{...request,profile:other.added})
+  await post('aiplan',{...request,profile:'server'})
+  assert.equal(requests[0].url,'https://openrouter.ai/api/v1/chat/completions')
+  assert.equal(requests[0].opts.headers.Authorization,'Bearer '+settings.apiKey)
+  assert.equal(JSON.parse(requests[0].opts.body).model,settings.model)
+  assert.equal(requests[1].url,'http://ollama:11434/v1/chat/completions')
+  assert.equal(requests[1].opts.headers.Authorization,undefined)
+  assert.equal(requests[2].opts.headers.Authorization,'Bearer '+modelKey)
+  assert.ok(!JSON.stringify(await post('state')).includes(settings.apiKey))
+  await post('aimodel',{key:'bad',remove:saved.added},400)
+  const removed=await post('aimodel',{key,remove:saved.added})
+  assert.deepEqual(removed.profiles.map(p=>p.id),[other.added])
+  await post('aiplan',{...request,profile:saved.added},400)
+  assert.equal(requests.length,3)
+})
+test('Saved credentials are bound to provider and model, arbitrary destinations are rejected',async t=>{
+  const {post,request,requests,dir}=await setup(t,'local')
+  const settings={key,provider:'openai',model:'sample',apiKey:modelKey}
+  for(const patch of [{provider:'custom'},{provider:'ollama'},{host:'evil.example'},
+      {provider:'azure',host:'foo.openai.azure.com.evil.example'},{apiKey:''},{apiKey:key}]){
+    await post('aimodel',{...settings,...patch},400)
+  }
+  const {added}=await post('aimodel',settings)
+  const db=new DatabaseSync(dir+'/admin.db')
+  db.exec("UPDATE state SET v=replace(v,'openai','openrouter') WHERE k='aiProfiles'")
+  db.close()
+  await post('aiplan',{...request,profile:added},400)
+  assert.equal(requests.length,0)
 })

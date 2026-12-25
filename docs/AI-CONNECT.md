@@ -13,14 +13,22 @@ Open **AI Connect** in the owner console. Start with local matching, which uses 
 
 Saving workflows and creating an agent are separate approvals. Saved workflows remain if you leave before creating the agent. Manage them under **Workflows**. Revoke unwanted keys under **AI agents**.
 
-## Optional model settings
+## Choose a favourite model
 
-Set these on the **console** service in Coolify, then redeploy. Use a server-side secret for ANF_AI_KEY. Never use the console key, agent key or upstream API credential as the model key.
+Open **AI Connect → Add model**. Choose OpenAI, Claude, Gemini, Azure OpenAI, OpenRouter or Ollama. Enter the provider's exact model ID and its API key. For OpenRouter, enter the full provider/model ID. Azure uses the deployment name and resource hostname. Ollama accepts the hosts listed below and needs no key.
+
+Confirm with your console access key and, when enabled, a fresh MFA code. Save up to 12 models. You can switch between them without a redeploy. Saving checks the settings locally. Select a model and approve a plan to make the first real request, which may incur provider fees. The browser remembers the selected profile ID. It never stores the provider key in local storage. Choose **Local matching** at any time to plan without a model call.
+
+ANF encrypts saved credentials using a separate ai-models.key file. Preserve the vault volume (the data directory for a local installation) alongside database backups. A model profile is private to the owner console and is unavailable to agents. To replace a key, remove the model and add it again. Removal deletes the active profile. It does not revoke the provider key or modify existing backups. Revoke old keys at the provider.
+
+## Optional server model
+
+To offer a server-managed model alongside saved choices, set these on the **console** service in Coolify, then redeploy. Use a server-side secret for ANF_AI_KEY. Never use the console key, agent key or upstream API credential as the model key.
 
 | ANF_AI_PROVIDER | ANF_AI_MODEL | ANF_AI_KEY | ANF_AI_HOST |
 | --- | --- | --- | --- |
 | local (default) | Unused | Unused | Unused |
-| openai, claude or gemini | Model ID available to your account | Provider key | Fixed provider endpoint |
+| openai, claude, gemini or openrouter | Model ID available to your account | Provider key | Fixed provider endpoint |
 | azure | Deployment name | Azure OpenAI key | Resource hostname ending in .openai.azure.com |
 | ollama | Installed model name | Unused | 127.0.0.1, localhost or ollama on port 11434 |
 
