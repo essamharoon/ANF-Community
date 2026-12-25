@@ -37,11 +37,11 @@ export function baseURL(s){
   return 'https://'+[name,...parts].join('/')
 }
 export const publicJSON=(url,active)=>sendJSON(url,{active})
-export async function sendJSON(url,{headers={},method='GET',body,active=()=>true}={}){
+export async function sendJSON(url,{headers={},method='GET',body,form,onDenied,active=()=>true}={}){
   check(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&!url.hash)
-  const payload=body===undefined?null:Buffer.from(JSON.stringify(body))
+  const payload=form?Buffer.from(form.toString()):body===undefined?null:Buffer.from(JSON.stringify(body))
   const res=await outbound(url,AbortSignal.timeout(9000),{method,payload,active,
-    headers:{...headers,...(payload?{'Content-Type':'application/json','Content-Length':payload.length}:{}),
+    headers:{...headers,...(payload?{'Content-Type':form?'application/x-www-form-urlencoded':'application/json','Content-Length':payload.length}:{}),
       Accept:'application/json','User-Agent':'ANF-Public-Reader/1'}})
   return new Promise((resolve,reject)=>{
     const chunks=[]
@@ -52,6 +52,7 @@ export async function sendJSON(url,{headers={},method='GET',body,active=()=>true
       resolve({status:204})
       return
     }
+    if(res.statusCode===401||res.statusCode===403)onDenied?.()
     if(!(res.statusCode===200||['POST','PUT'].includes(method)&&res.statusCode===201)||!/^application\/(?:[\w.-]+\+)?json\s*(?:;|$)/i.test(res.headers['content-type']||'')||
         !['identity',undefined].includes(res.headers['content-encoding'])||Number(res.headers['content-length'])>524288){
       res.destroy(Error('Unexpected response'));return

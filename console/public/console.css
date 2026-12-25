@@ -262,3 +262,11 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
 #assistant a{color:var(--green);text-decoration:underline}
 #assistant textarea{min-height:92px}
 @media(max-width:650px){.ai-fields,.ai-modes{grid-template-columns:1fr}.ai-card{padding:12px}}
+.ai-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+.ai-preview .btn{text-align:start;justify-content:start;white-space:normal}
+.ai-inventory{max-height:340px;overflow:auto}
+.ai-inventory>div,.ai-sample>div{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.ai-inventory code{white-space:normal;overflow-wrap:anywhere}
+.ai-sample a{color:var(--green);text-decoration:underline}
+
+#assistant #jumpReview{color:white;text-decoration:none}

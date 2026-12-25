@@ -6,6 +6,8 @@ ANF is the framework. An **Agent Channel** is the interface you build with it, a
 
 **[AI Connect](docs/AI-CONNECT.md)** · Describe your goal, review suggested workflows, test reads and create a private agent. Start locally or opt into a configured model for each plan.
 
+**[Explore Revel journeys](docs/AI-CONNECT.md#explore-services-and-prepare-revel-journeys)** · Search public events by name, review details and prices, then continue on Revel for account actions and checkout.
+
 **[Connect your API privately to ChatGPT](docs/MCP.md)** · Publish a read, create a scoped agent and open **AI agents → Connect to ChatGPT**. The console serves native MCP over HTTPS with OAuth.
 
 ```mermaid

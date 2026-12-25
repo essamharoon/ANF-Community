@@ -180,6 +180,25 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         page.get_by_text('Test ChatGPT connection',exact=True).click()
         expect(page.locator('dialog')).to_contain_text('tools available for authorization')
         page.locator('dialog [aria-label=Close]').click()
+        page.goto(origin+'/#importer')
+        page.click('#startover')
+        page.click('#fileFallback summary')
+        revel={'openapi':'3.1.0','info':{'title':'Revel'},'servers':[{'url':'https://revel-api.eh4.me'}],
+               'paths':{'/api/events/':{'get':{}},'/api/events/{event_id}/tickets/tiers':{'get':{}},
+                        '/api/events/{event_id}/checkout':{'post':{}}}}
+        page.set_input_files('#import input[type=file]',{'name':'revel.json','mimeType':'application/json',
+                                                        'buffer':json.dumps(revel).encode()})
+        page.click('#import button')
+        step(2)
+        page.goto(origin+'/#assistant')
+        page.click('#aiServices')
+        expect(page.locator('#aiReview .ai-card')).to_have_count(3)
+        page.fill('#serviceQuery','checkout')
+        expect(page.locator('#serviceRows')).to_contain_text('Continue in Revel')
+        page.click('#aiSave')
+        expect(page.locator('dialog input[name=secret]')).to_have_count(0)
+        expect(page.locator('dialog')).to_contain_text('Ticket options by event name')
+        page.locator('dialog [aria-label=Close]').click()
         # Keep the browser handoff entirely local, including the callback.
         from urllib.parse import urlencode, urlsplit, parse_qs
         callback='https://chatgpt.com/connector_platform_oauth_redirect'

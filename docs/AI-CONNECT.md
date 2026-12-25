@@ -2,6 +2,38 @@
 
 Open **AI Connect** in the owner console. Start with local matching, which uses keywords and a small English–Arabic glossary. A configured model is optional. You can complete the full setup without a model account.
 
+## Explore services and prepare Revel journeys
+
+Select an existing import under **AI Connect → Explore services**. The inventory groups every imported operation by path and summary, including unsupported and restricted operations. Filter it by journey, title, HTTP method or path. These group labels are suggestions. Discovery grants no permissions. Review access separately under **Workflows** and **AI agents**.
+
+This implementation includes reviewed fan journeys for the Revel deployment at `https://revel-api.eh4.me` and its website `https://revel.eh4.me`. It recognizes an imported GET `/api/events/` at this exact origin. If the previous import has no base or source, discover `https://revel-api.eh4.me/api/openapi.json`. Keep the HTTPS origin approved in Security. Other providers remain on the general planner.
+
+1. Select **Explore services → Review fan journeys** to prepare the whole set locally. Alternatively, describe a goal, such as “Search events by name and compare ticket prices”. With model consent the planner can choose among the reviewed journeys. ANF includes name search even if the model skips that prerequisite.
+2. Review and select only the journeys you want, then confirm with your console credentials. These public reads need no Revel bearer token. ANF reuses matching saved journeys. Old workflows created with an owner credential are separate. Revoke obsolete agent permissions after checking their replacements.
+3. Test search using `Saudi Arabia`. Select **Use this event** on one row to populate the name for event details and tiers. Test again. For organization search, enter the organization name. The account directory test stays local. Deselect any unneeded tool.
+4. Create a private agent, grant only the tested tools and [connect a compatible MCP client](MCP.md). Try “Show Saudi Arabia matches”, “Compare ticket prices for Saudi Arabia vs Palestine” and “Help me sign up for this event”.
+
+| Fan need | What happens |
+| --- | --- |
+| Search by name | Public GET requests with a search filter. The adapter checks actual public titles because Revel may also match descriptions. It follows at most five numbered pages of 20 and shows up to 50 rows. |
+| Details or ticket prices | A single match or unique full title supplies the ID internally. Multiple matches or incomplete pages return choices. No automatic choice between duplicate titles. |
+| Organizations | Search public organizations by name and open Revel for membership information. |
+| Registration and login | Event-specific links return the fan to the selected event. Authentication, verification and recovery stay in Revel. |
+| Seats, RSVP, waitlist and checkout | The fan opens the selected event. Revel determines eligibility, inventory, price and completion. A successful read never proves a reservation or payment. |
+| Personal tickets, passes, invitations, invoices, memberships and settings | The service directory opens the corresponding private page. The fan signs in directly with Revel. |
+| Organizer, staff or unrecognized operations | Inventory and review only. The fan tools do not provide staff privileges. |
+
+The tools use the existing scoped workflow runtime, destination checks, content filter and audit log. Some operations depend on the routes present in the imported specification. Optional personal tools can check the current dashboard after the fan returns. An absent ticket does not prove checkout failed. The demonstration tournament uses simulated dates and free test tickets without stadium access.
+
+## Link individual Revel accounts
+
+1. In **Explore services**, use **Check Revel OAuth**. It checks the approved API’s public version endpoint without credentials. If the provider is disabled, configure a protected signing key file on the Revel backend with `OIDC_SIGNING_KEY_PATH` and set `OAUTH_ISSUER=https://revel-api.eh4.me`. Verify that the frontend serves the consent page and the API proxy routes `/o/token`. See [Revel 3.24 OAuth configuration and scope limits](https://github.com/letsrevel/revel-backend/blob/v3.24.0/docs/developer-guide/oauth.md).
+2. Register a **public** client under Revel **Settings → Developer apps → New app** with only `me:read` and the exact callback shown in the check, e.g. `https://anf2.eh4.me/oauth/revel/callback`. Set `ANF_REVEL_CLIENT_ID` on the ANF console in Coolify and redeploy. Keep the signing key on Revel. Redact callback query strings from proxy logs.
+3. Import the dashboard GET routes. Select the required personal tools explicitly. **My tickets** shows event, start, tier and status. **My RSVPs** shows event, start and status. **My invitations** shows event and start. **My invoice totals** shows seller, status, gross amount and currency. Each uses the first page with Revel’s default filters, which can omit past events. Open Revel for the full list. The owner preview checks configuration only.
+4. Grant the selected tools to a private agent. Reconnect the client and choose to link your own Revel account during ANF consent. With a mix of tools you can skip linking and use the other tools. Test with “Show my tickets” and compare with the same account in Revel. Disconnect in Revel’s connected apps or revoke the agent in ANF. Never share an authorized client session between fans.
+
+The Revel scope also allows access to profile, email and other personal records. ANF sends only the selected dashboard summaries to the connected client. Revel handles account changes, checkout, cancellations and RSVP submissions. No attendee write scope exists in this version.
+
 ## From a goal to a private agent
 
 1. Choose an imported API or enter a public HTTPS website or OpenAPI address. Discovery needs a supported OpenAPI document. If it cannot find one, use **API importer** to upload OpenAPI 3.0 or 3.1 JSON. Approve the exact API origin under Security and enable MFA on protected consoles.
