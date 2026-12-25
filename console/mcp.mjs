@@ -1,3 +1,4 @@
+import {personal,asFan,consent,callbackPath} from './revel-access.mjs'
 import {uri,resource as cards,html} from './revel-cards.mjs'
 import {descriptions} from './revel-journeys.mjs'
 import express from 'express'
@@ -56,10 +57,10 @@ function tool(route){
 
 // This server is a single-resource issuer. All grants are local to one console
 // process. Restarts drop sessions. No raw agent key is retained or forwarded.
-export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
+export function mountMcp(app,{revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
   const trusted=allowedCallbacks(callbackURLs)
   const resource=origin+'/mcp',metadata='/.well-known/oauth-protected-resource/mcp'
-  const pending=new Map(),codes=new Map(),sessions=new Map(),refresh=new Map()
+  const linking=new Map(),pending=new Map(),codes=new Map(),sessions=new Map(),refresh=new Map()
   function read(map,key){
     const item=map.get(hash(key))
     if(item?.expires>Date.now())return item
@@ -78,7 +79,7 @@ export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest
     const ids=JSON.parse(a.permissions)
     const {apps,flows}=current()
     return [...apps.filter(x=>allows(x.base)).flatMap(routesFor),
-      ...flowRoutes(flows.filter(p=>allows(p.base)))].filter(x=>ids.includes(x.id))
+      ...flowRoutes(flows.filter(p=>allows(p.base)))].filter(x=>ids.includes(x.id)&&(!personal(x.journey)||revel?.enabled))
   }
   app.get([metadata,'/.well-known/oauth-protected-resource'],(_,res)=>res.json({
     resource,authorization_servers:[origin],scopes_supported:[scope],bearer_methods_supported:['header']
@@ -101,10 +102,10 @@ export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest
       grant_types:['authorization_code','refresh_token'],response_types:['code'],scope})
   })
   const cookie=origin.startsWith('https:')?'__Host-anf-link':'anf-link'
-  function page(res,nonce,callback,html){
+  function page(res,nonce,callback,html,link=false){
     const name=callback===claude?'Claude':gemini.test(callback)?'Gemini CLI':callback===chatgpt?'ChatGPT':trusted.has(callback)?escape(new URL(callback).hostname):'local MCP client (Codex)'
     res.set("Referrer-Policy","same-origin")
-    res.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' "+callback)
+    res.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' "+(link?consent+" ":"")+callback)
     res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Connect ${name} · ANF</title><style>body{background:#f4f7f5;color:#142e24;font:17px/1.5 system-ui;margin:8vh auto;max-width:32rem;padding:1rem}form{background:white;padding:1.5rem;border-radius:16px;overflow-wrap:anywhere}input,button{font:inherit;width:100%;box-sizing:border-box;padding:.7rem;margin:.6rem 0;border:1px solid #abc7bc;border-radius:8px}button{background:#126849;color:white;cursor:pointer}</style>
     <form method="post" action="/oauth/authorize"><h2>Connect ${name}</h2><p>${escape(origin)}</p>
@@ -132,21 +133,50 @@ export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest
     const digest=flow.digest??(typeof key==='string'&&/^anf_[\w-]{43}$/.test(key)?hash(key):'')
     const a=agent(digest),available=routes(digest),ids=available.map(r=>r.id)
     if(!ids.length)return res.status(403).send('No eligible tools for this key. In AI agents, run Test ChatGPT connection, then start a new login with an active scoped key.')
+    const privateTools=available.filter(r=>personal(r.journey))
+    const ordinary=available.filter(r=>!personal(r.journey)).map(r=>r.id)
     if(!flow.digest){
       const next=put(pending,{...flow,digest,ids})
       if(!next)return res.sendStatus(503)
       return page(res,next,flow.callback,`<strong>${escape(a.name)}</strong> · expires ${new Date(a.expires).toISOString()}
         <p>Reads return selected fields using the configured API access. Proposals only create drafts in ANF. The owner must review and approve each write.</p>
         <ul>${available.map(r=>'<li>'+escape(r.title)+' · '+escape(r.id)+'</li>').join('')}</ul>
-        <button name="approve" value="yes">${available.some(r=>r.proposal)?'Allow listed tools':'Allow read access'}</button>`)
+        ${privateTools.length?'<p>Link your own Revel account to share the listed personal summaries with this client. Revel’s me:read permission also covers profile, email, memberships and financial records. ANF only requests the selected summaries. Purchases and changes stay in Revel.</p><button name="approve" value="link">Allow listed tools and sign in to Revel</button>':''}
+        ${ordinary.length?'<button name="approve" value="yes">'+(privateTools.length?'Continue without personal tools':available.some(r=>r.proposal)?'Allow listed tools':'Allow read access')+'</button>':''}`,!!privateTools.length)
     }
-    if(approve!=='yes'||JSON.stringify(ids)!==JSON.stringify(flow.ids))return invalid(res)
-    const code=put(codes,{client:flow.client,callback:flow.callback,ids,digest,challenge:flow.challenge,expires:Date.now()+60000})
+    if(JSON.stringify(ids)!==JSON.stringify(flow.ids))return invalid(res)
+    if(approve==='link'&&privateTools.length){
+      const verifier=random()
+      const state=put(linking,{...flow,verifier})
+      if(!state)return res.sendStatus(503)
+      return res.redirect(303,revel.authorize(state,hash(verifier,'base64url')))
+    }
+    if(approve!=='yes'||!ordinary.length)return invalid(res)
+    return issue(res,flow,ordinary)
+  })
+  app.get(callbackPath,async(req,res)=>{
+    const {state,code,iss,error}=req.query
+    const flow=typeof state==='string'&&read(linking,state)
+    const browser=req.headers.cookie?.split(/; */).find(c=>c.startsWith(cookie+'='))?.slice(cookie.length+1)
+    if(!flow||!browser||hash(browser)!==flow.browser)return invalid(res)
+    linking.delete(hash(state))
+    const valid=()=>flow.expires>Date.now()&&healthy()&&
+      JSON.stringify(flow.ids)===JSON.stringify(routes(flow.digest).map(r=>r.id))
+    if(error!==undefined||typeof code!=='string'||!code||code.length>2048||
+        (iss!==undefined&&iss!=='https://revel-api.eh4.me')||!valid())return invalid(res)
+    try{
+      const fan=await revel.exchange(code,flow.verifier,valid)
+      if(!valid()||!revel.active(fan))return invalid(res)
+      return issue(res,flow,flow.ids,fan)
+    }catch{return invalid(res,'revel_link_failed')}
+  })
+  function issue(res,flow,ids,fan){
+    const code=put(codes,{client:flow.client,callback:flow.callback,ids,digest:flow.digest,fan,challenge:flow.challenge,expires:Date.now()+60000})
     if(!code)return res.sendStatus(503)
     const url=new URL(flow.callback)
     url.search=new URLSearchParams({code,state:flow.state,iss:origin})
     res.redirect(303,url.href)
-  })
+  }
   app.post('/oauth/token',form,(req,res)=>{
     const b=req.body||{}
     if(b.resource!==resource||(b.scope!==undefined&&b.scope!==scope))return invalid(res)
@@ -162,12 +192,12 @@ export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest
       refresh.delete(hash(b.refresh_token))
       sessions.delete(grant.access)
     }else return invalid(res,'invalid_grant')
-    const {digest,ids}=grant,a=agent(digest)
-    if(!a||!routes(digest).some(r=>ids.includes(r.id)))return invalid(res,'invalid_grant')
+    const {digest,ids,fan}=grant,a=agent(digest)
+    if(!a||!routes(digest).some(r=>ids.includes(r.id)&&(!personal(r.journey)||revel.active(fan))))return invalid(res,'invalid_grant')
     const expires=Math.min(Date.now()+900000,a.expires)
-    const access_token=put(sessions,{digest,ids,expires})
+    const access_token=put(sessions,{digest,ids,fan,expires})
     if(!access_token)return res.sendStatus(503)
-    const refresh_token=put(refresh,{client:grant.client,digest,ids,expires:a.expires,access:hash(access_token)})
+    const refresh_token=put(refresh,{client:grant.client,digest,ids,fan,expires:a.expires,access:hash(access_token)})
     if(!refresh_token){sessions.delete(hash(access_token));return res.sendStatus(503)}
     res.json({access_token,token_type:'Bearer',expires_in:Math.floor((expires-Date.now())/1000),refresh_token,scope})
   })
@@ -189,7 +219,8 @@ export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest
     const server=new Server({name:'anf',version:'1.0.0'},{capabilities:{tools:{},resources:{}}})
     const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
     function visible(){
-      return session.expires>Date.now()&&healthy()?routes(session.digest).filter(r=>session.ids.includes(r.id)):[]
+      return session.expires>Date.now()&&healthy()&&sessions.get(hash(req.headers.authorization.slice(7)))===session?
+        routes(session.digest).filter(r=>session.ids.includes(r.id)&&(!personal(r.journey)||revel.active(session.fan))):[]
     }
     const canRender=()=>visible().some(r=>r.journey)
     server.setRequestHandler(ListResourcesRequestSchema,async()=>({resources:canRender()?[cards]:[]}))
@@ -206,7 +237,9 @@ export function mountMcp(app,{origin,agent,current,allows,healthy,proofs,suggest
     })
     server.setRequestHandler(CallToolRequestSchema,async({params})=>{
       const route=visible().find(r=>tool(r).name===params.name)
-      const out=route&&await current().runtime.invoke({credential,capability:route.id,input:params.arguments??{}})
+      const invoke=()=>current().runtime.invoke({credential,capability:route.id,input:params.arguments??{}})
+      const out=route&&await (personal(route.journey)?
+        asFan(session.fan,()=>visible().some(r=>r.id===route.id),invoke):invoke())
       if(!out?.ok)return {isError:true,content:[{type:'text',text:'Read unavailable. Check inputs and access.'}]}
       if(!visible().some(r=>r.id===route.id))return {isError:true,content:[{type:'text',text:'Access changed.'}]}
       let result=out.result

@@ -44,6 +44,9 @@ function render(data){
     add(card,'h2',row.name||row.event||'Revel')
     if(row.event)add(card,'small',row.event)
     if(row.start)add(card,'div',row.start+' '+(row.timezone||''))
+    if(row.status)add(card,'strong',row.status)
+    if(row.tier)add(card,'div',row.tier)
+    if(row.total!=null)add(card,'div',row.total+' '+(row.currency||''))
     if(row.city||row.venue)add(card,'div',[row.venue,row.city].filter(Boolean).join(' · '))
     if(row.address)add(card,'div',row.address)
     if(row.end)add(card,'small','Ends '+row.end)
@@ -63,7 +66,7 @@ function render(data){
     try{
       const u=new URL(row.open)
       if(u.origin==='https://revel.eh4.me'&&!u.username&&!u.password&&!u.hash&&(!u.search||u.pathname==='/organizations'&&u.search.startsWith('?search=')||['/login','/register'].includes(u.pathname)&&/^%2Fevents%2F[\\w-]+%2F[\\w-]+$/.test(u.search.slice('?returnUrl='.length))&&u.search.startsWith('?returnUrl=')))
-        add(card,'button',row.start||row.event?'View event in Revel':row.name||'Open in Revel').onclick=()=>notify('ui/open-link',{url:u.href},true)
+        add(card,'button',result.kind==='personal'?'Open in Revel':row.start||row.event?'View event in Revel':row.name||'Open in Revel').onclick=()=>notify('ui/open-link',{url:u.href},true)
     }catch{}
   }
 }

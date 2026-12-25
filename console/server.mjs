@@ -1,3 +1,4 @@
+import {revelClient} from './revel-access.mjs'
 import {installAssistant} from './assistant.mjs'
 import {mountMcp} from './mcp.mjs'
 import {discover} from './discover.mjs'
@@ -36,7 +37,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -102,7 +103,8 @@ export function consoleApp({dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,update
     const a=db.prepare('SELECT permissions FROM agents WHERE id=? AND expires>? AND revoked IS NULL').get(p.agentId,Date.now())
     return !!a&&JSON.parse(a.permissions).includes(id)
   }
-  const flow=workflows({db,read,log,auth,records,gate,destinations,canWrite:()=>healthy&&!shutting&&recovery.ready(),send:sender,current:()=>live,allowed,
+  const fans=revelClient(origin,revelClientId,sender)
+  const flow=workflows({revel:fans,db,read,log,auth,records,gate,destinations,canWrite:()=>healthy&&!shutting&&recovery.ready(),send:sender,current:()=>live,allowed,
     keyFile:join(ops?dirname(ops.key):dir,'workflows.key'),
     replace(flows,vault,remove){
       ok(!read('requests',[]).some(r=>r.status==='Pending'),'Complete the pending publication review first')
@@ -233,7 +235,7 @@ export function consoleApp({dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,update
   })
   app.use(stats.record)
   app.use(traffic(proxy))
-  const testMcp=mountMcp(app,{origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
+  const testMcp=mountMcp(app,{revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
@@ -263,7 +265,8 @@ export function consoleApp({dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,update
   installDirectory({app,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)
-  installAssistant({action,read,save,tx,isOwnerKey:value=>hash(value.trim())===read('owner',owner),prove:body=>{gate();auth.requireProof(body)},
+  action('revelstatus',()=>fans.status(destinations))
+  installAssistant({linked:fans.enabled,action,read,save,tx,isOwnerKey:value=>hash(value.trim())===read('owner',owner),prove:body=>{gate();auth.requireProof(body)},
     profileKey:join(ops?dirname(ops.key):dir,'ai-models.key'),active:auth.active,log,env:aiEnv,send:aiTransport,
     diagnostics:draft=>{
       const issues=[]

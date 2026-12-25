@@ -137,7 +137,7 @@ export function installAssistant(options){
   action('aiservices',({draft:id})=>{
     const draft=read('drafts',[]).find(d=>d.id===id)
     check(draft,'Select an API first.')
-    return inventory(draft,eligible)
+    return inventory(draft,eligible,options.linked)
   })
   action('aiplan',async(body,res)=>{
     const {goal,mode,draft:id,ai,writes}=body
@@ -147,16 +147,17 @@ export function installAssistant(options){
     const draft=read('drafts',[]).find(d=>d.id===id)
     check(draft||mode==='diagnose','Select or discover an API first.')
     // A saved Revel draft may predate support for its optional-auth, paginated list.
-    // Prefer the reviewed anonymous buyer journeys over any shared owner token.
-    const templates=mode!=='diagnose'&&isRevel(draft)?journeys(draft):[]
+    // Prefer the reviewed buyer journeys over any shared owner token.
+    const templates=mode!=='diagnose'&&isRevel(draft)?journeys(draft,options.linked):[]
     const buy=/ticket|book|buy|price|tier|seat|availability|purchase|checkout|تذاكر|تذكرة|حجز|سعر|أسعار/i.test(goal)
-    const account=/login|log in|sign.in|sign.up|account|regist|my tickets|profile|refund|cancel|password|invoic|privacy|settings|invitation|membership|تسجيل|حساب|تذاكري/i.test(goal)
+    const account=/login|log in|sign.in|sign.up|account|regist|my tickets|profile|refund|cancel|password|invoic|privacy|settings|invitation|membership|تسجيل|حساب|فواتير|دعوات|تأكيد الحضور|تذاكري/i.test(goal)
     const event=/events?|match|fixture|فعاليات|فعالية|مباراة|مباريات/i.test(goal)
     const detail=/detail|venue|address|time|dates?|rsvp|waitlist|موقع|موعد|تفاصيل/i.test(goal)
     const org=/organi[sz]ation|organi[sz]er|منظم/i.test(goal)
     const every=/all services|all journeys|everything|كل الخدمات/i.test(goal)
     const fan=templates.length&&(buy||account||event||detail||org||every)
-    const matches={search:event||buy||detail,tickets:buy,details:detail,services:account,organizations:org}
+    const matches={myTickets:/my tickets|تذاكري/i.test(goal),myInvoices:/invoice|فواتير/i.test(goal),
+      myInvitations:/invitation|دعوات/i.test(goal),myRsvps:/rsvp|تأكيد الحضور/i.test(goal),search:event||buy||detail,tickets:buy,details:detail,services:account,organizations:org}
     const {rows,excluded}=mode==='diagnose'?{rows:[],excluded:0}:fan?{
       rows:templates.map((p,id)=>({id,score:Number(every||matches[p.journey]),order:id,method:'GET',
         resource:terms(p.description),fields:p.steps.at(-1).columns,inputs:p.steps[0].bindings.map(b=>b.name)})),excluded:0
@@ -207,7 +208,7 @@ export function installAssistant(options){
       log('Owner','Prepared Revel journeys','success',mode)
       return {plans,excluded:0,provider:config?.provider||'Revel · reviewed templates',advice:[
         ...advice(issues.filter(x=>x!=='unsupported')),
-        'These tools use public results and first-party links. Fans sign in and confirm purchases in Revel.',
+        'Personal tools require each fan’s consent. Fans sign in and confirm purchases in Revel.',
         'Explore services to review the complete imported API.'
       ]}
     }

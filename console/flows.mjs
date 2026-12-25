@@ -1,3 +1,4 @@
+import {personal} from './revel-access.mjs'
 import {buildJourney,runJourney} from './revel-journeys.mjs'
 import {eligible} from './assistant.mjs'
 import {randomBytes,randomUUID,createCipheriv,createDecipheriv,createHash} from 'node:crypto'
@@ -37,7 +38,7 @@ async function unseal(plan,keyFile,value){
   cipher.setAAD(Buffer.from(digest(plan)))
   return Buffer.concat([cipher.update(buf.subarray(28)),cipher.final()]).toString()
 }
-export function workflows({db,read,log,auth,records,gate,destinations,canWrite,keyFile,current,replace,allowed,send=sendJSON}){
+export function workflows({revel,db,read,log,auth,records,gate,destinations,canWrite,keyFile,current,replace,allowed,send=sendJSON}){
   const grants=new Map(),tickets=new Map(),reviews=new Map()
   const plans=()=>current().flows
   const pending=id=>plans().find(p=>p.id===id)
@@ -77,6 +78,12 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       return projectResult(simulated,step)
     }
     destinations.requireOrigin(request.url)
+    if(personal(plan.journey)){
+      const result=await revel.read(plan,step,p.agentId===owner,active)
+      check(active())
+      records.guard(result.rows,p.agentId,'workflow output')
+      return result
+    }
     if(plan.journey){
       const projected=await runJourney(plan,step,request,async url=>{
         check(active())
@@ -180,7 +187,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
         body.confirm===true,'Review 1–8 tools, check capacity and refresh if the workspace changed.')
       gate()
       const next=items.map(item=>{
-        if(item.journey)return buildJourney(draft,item,body.base)
+        if(item.journey)return buildJourney(draft,item,body.base,revel?.enabled)
         const plan=planFlow(draft,{title:item.title,steps:item.steps,base:body.base,confirm:true,
           share:item.share===true,propose:item.propose===true})
         check(plan.steps.every(step=>eligible(draft.rows.find(r=>r.path===step.path&&r.method===step.method))),
@@ -296,7 +303,7 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
   async function sharedReads(){
     const result=[]
     for(const plan of plans()){
-      if(!plan.share||plan.write||plan.draft==='sandbox'||!destinations.allows(plan.base))continue
+      if(personal(plan.journey)||!plan.share||plan.write||plan.draft==='sandbox'||!destinations.allows(plan.base))continue
       const credential=plan.auth==='none'?null:await unseal(plan,keyFile,read('flowsecrets',{})[plan.id])
       result.push({plan,credential})
     }
@@ -327,7 +334,7 @@ function readDefinition(plan,call){
 
 // Only the explicitly shared GET projection crosses the workspace boundary.
 export function sharedRead({plan,credential},guard,valid,send=sendJSON){
-  check(plan.share&&!plan.write&&plan.draft!=='sandbox'&&plan.steps.every(s=>s.method==='GET'))
+  check(!personal(plan.journey)&&plan.share&&!plan.write&&plan.draft!=='sandbox'&&plan.steps.every(s=>s.method==='GET'))
   const {capabilities,rules}=readDefinition(plan,async(_,step,request,ctx)=>{
     const headers={}
     if(step.auth!=='none'){

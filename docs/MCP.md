@@ -58,6 +58,8 @@ The client must send the same registered callback at authorization and exchange.
 
 For [Revel journeys](AI-CONNECT.md), hosts supporting MCP Apps can render cards with search, detail and ticket buttons when those tools are granted. Each lookup runs through the host and the authorized MCP tool. Other hosts receive structured data and readable links. Account changes and checkout open in Revel.
 
+[Individual Revel accounts](AI-CONNECT.md#link-individual-revel-accounts) use a second authorization code flow with S256 PKCE, a fixed issuer and API resource, single-use state and the original browser cookie. The Revel token stays in process memory. ANF refresh preserves the same grant without extending its expiry. Personal access lasts up to one hour, ends on restart, and requires reconnecting after expiry or a provider denial. No offline access is requested. Raw REST keys, previews and synchronized gateways cannot use the fan grant.
+
 ## Deployment and troubleshooting
 
 No additional environment variables, database migrations or adapter services are needed. [ANF_CONSOLE_ORIGIN](ENVIRONMENT.md) supplies the exact issuer, resource base and consent origin. Forward the following paths unchanged to the **console**, preserving Authorization, Origin and content negotiation headers. Avoid proxy sign-in redirects, body logging, query logging and caching on these routes.

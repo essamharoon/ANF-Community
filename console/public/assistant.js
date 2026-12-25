@@ -163,7 +163,9 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
    const groups=[...new Set(catalog.rows.map(x=>x.group))].sort()
    result.innerHTML=`<section class="panel pad stack">
      <div class="apart"><h2>${e(draft.title)}</h2><span>${catalog.rows.length} operations</span></div>
-     ${catalog.revel?`<p>Search by event name, compare prices and open the chosen event in Revel. Fans sign in and confirm personal actions there. No shared fan credentials are needed.</p>
+     ${catalog.revel?`<p>Search by event name, compare prices and open the chosen event in Revel. Fans sign in and confirm personal actions there. ${catalog.linked?'Select any personal tools below. Each fan must link their own Revel account.':'To enable personal tools, set ANF_REVEL_CLIENT_ID for a Revel public client with me:read and callback '+e(location.origin)+'/oauth/revel/callback.'}</p>
+       <div><button type="button" id="checkRevel">Check Revel OAuth</button></div>
+       <small role="status" id="revelStatus"></small>
        <div class="ai-preview">${catalog.links.map(x=>`<a class="btn" href="${e(x.open)}" target="_blank" rel="noopener noreferrer">${e(x.name)} ↗</a>`).join('')}</div>
        <a href="#aiReview" id="jumpReview" class="primary btn">Review fan journeys ↓</a>`:''}
      <label>Search all imported services<input type="search" id="serviceQuery" placeholder="Search by service, path or method"></label>
@@ -180,6 +182,18 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
    $('#serviceQuery').oninput=filter
    $('#serviceGroup').onchange=filter
    filter()
+   if(catalog.revel)$('#checkRevel').onclick=async ev=>{
+     const button=ev.currentTarget,out=$('#revelStatus')
+     button.disabled=true
+     out.textContent='Checking the Revel API…'
+     try{
+       const {provider,configured,callback}=await api('revelstatus',{})
+       out.textContent=[provider?'Revel OAuth is enabled.':'OAuth is off on Revel. Configure OIDC_SIGNING_KEY_PATH and OAUTH_ISSUER there first.',
+         configured?'ANF has a client ID.':'Register a public client for me:read and set ANF_REVEL_CLIENT_ID.',
+         'Callback '+callback,provider&&configured?'Connect a test account to verify sign-in.':''].join(' ')
+     }catch(err){out.textContent='Could not verify Revel. Check the approved API origin and try again.'}
+     finally{button.disabled=false}
+   }
    if(catalog.plans.length){
      review(catalog.plans,draft,pin,installed)
      $('#jumpReview').onclick=ev=>{ev.preventDefault();$('#aiReview').scrollIntoView({block:'start'})}
@@ -191,11 +205,11 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
      <h2>Review access</h2><label>Destination<input id="aiBase" type="url" value="${e(draft.base|| (plans[0]?.journey?'https://revel-api.eh4.me':''))}" ${plans[0]?.journey?'readonly':''} required></label>
      <small>Check the API hostname before entering a credential. Only selected tools will be saved.</small>
      ${plans.map(p=>`<article class="ai-card stack">
-       <label class="check"><input type="checkbox" class="include" ${p.write?'':'checked'}>${e(p.title)} · ${p.journey==='services'?'Revel links':p.write?'Proposals only':p.auth==='none'?'Public read':'Authenticated read'}</label>
+       <label class="check"><input type="checkbox" class="include" ${p.write||p.personal?'':'checked'}>${e(p.title)} · ${p.personal?'Fan consent · Revel OAuth':p.journey==='services'?'Revel links':p.write?'Proposals only':p.auth==='none'?'Public read':'Authenticated read'}</label>
        ${p.journey&&existing.some(x=>x.journey===p.journey)?'<small>Saved · Matching workflows will be reused. <a href="#workflows">Manage</a></small>':''}
        ${p.description?`<small>${e(p.description)}</small>`:''}
        ${p.steps.map((s,i)=>`<div class="stack tight">
-       <code>${i+1}. ${s.local?'Local directory · revel.eh4.me':s.method+' '+e(s.path)+' · '+e(s.auth)}</code>
+       <code>${i+1}. ${s.local?'Local directory · revel.eh4.me':s.method+' '+e(s.path)+' · '+(p.personal?'Fan OAuth':e(s.auth))}</code>
        ${s.bindings.map(b=>`<small>${e(b.name)} ← ${b.from==='form'?'User input':'Step '+(b.from+1)+' · '+e(b.column)}</small>`).join('')}
        <div class="ai-fields"><label>Collection<input class="root" ${p.journey?'readonly':''} placeholder="Root" value="${e(s.root)}"></label>
        <label>Returned fields<input class="columns" ${p.journey?'readonly':''} placeholder="id, title" value="${e(s.columns.join(', '))}"></label></div></div>`).join('')}
@@ -293,7 +307,7 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
            }
          }
          passed.add(i)
-         out.textContent='Passed · '+res.results.at(-1).rows.length+' rows returned'
+         out.textContent=t.journey?.startsWith('my')?'Configuration checked · Test live data after fan sign-in':'Passed · '+res.results.at(-1).rows.length+' rows returned'
        }else out.textContent='Read failed. Check credentials, inputs and field mapping in Workflows.'
      }
    })
