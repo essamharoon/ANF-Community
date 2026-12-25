@@ -15,11 +15,33 @@ Saving workflows and creating an agent are separate approvals. Saved workflows r
 
 ## Choose a favourite model
 
-Open **AI Connect → Add model**. Choose OpenAI, Claude, Gemini, Azure OpenAI, OpenRouter or Ollama. Enter the provider's exact model ID and its API key. For OpenRouter, enter the full provider/model ID. Azure uses the deployment name and resource hostname. Ollama accepts the hosts listed below and needs no key.
+Open **AI Connect → Add model**. Select a provider, paste its dedicated API key and leave the key field. ANF requests the provider catalog automatically. Search the dropdown and select a model. Ollama lists installed models without a key. The request contains no goal, API specification or workflow data. Use **Refresh models** to test listing access again. If listing is restricted, enable manual entry.
+
+For an existing connection, choose the planning model and click **Browse models**. This reuses its saved credential. Saving another model creates a separate profile. Profiles created from the server connection refer to the configured server key and follow its rotation. They stop working if its provider or host changes.
+
+- OpenAI lists GPT-6.2 Sol first and marks it **Recommended** when the account returns `gpt-6.2-sol`. ANF never upgrades models automatically.
+- The picker excludes known incompatible families using IDs and available capability metadata. A list result does not guarantee planning access. Review the first real plan. Pricing in USD per million tokens and context information appear when supplied by supported catalog fields.
+- Saved profile results are cached in memory for 24 hours. Opening the picker after expiry refreshes the list. A picker left open refreshes daily. **Refresh models** bypasses the cache. New entries are identified relative to the preceding successful list in this process. Missing or deprecated models are flagged without deleting the saved configuration. Refresh failures leave previous choices intact.
+- Requests use fixed endpoints, reject redirects and stop after 18 seconds, 30 pages or 12 MiB. The console allows 20 uncached lookups per minute. Manual entry remains available for deployments the catalog omits.
 
 Confirm with your console access key and, when enabled, a fresh MFA code. Save up to 12 models. You can switch between them without a redeploy. Saving checks the settings locally. Select a model and approve a plan to make the first real request, which may incur provider fees. The browser remembers the selected profile ID. It never stores the provider key in local storage. Choose **Local matching** at any time to plan without a model call.
 
 ANF encrypts saved credentials using a separate ai-models.key file. Preserve the vault volume (the data directory for a local installation) alongside database backups. A model profile is private to the owner console and is unavailable to agents. To replace a key, remove the model and add it again. Removal deletes the active profile. It does not revoke the provider key or modify existing backups. Revoke old keys at the provider.
+
+## Azure deployment discovery
+
+Enter the account hostname and inference key in the picker. Azure deployment names come from Azure Resource Manager. To enable listing, configure these variables on the console service in Coolify and redeploy.
+
+| Variable | Value |
+| --- | --- |
+| ANF_AZURE_TENANT_ID | Microsoft Entra tenant UUID |
+| ANF_AZURE_CLIENT_ID | Service principal application UUID |
+| ANF_AZURE_CLIENT_SECRET | Application secret stored as a Coolify secret |
+| ANF_AZURE_SUBSCRIPTION_ID | Subscription UUID |
+| ANF_AZURE_RESOURCE_GROUP | Resource group containing the account |
+| ANF_AZURE_ACCOUNT | Exact resource name before .openai.azure.com |
+
+Grant the service principal permission to read deployments on this account only. ANF exchanges the application credential for a management token and lists deployment names for that one hostname. Inference uses the provider API key. For other accounts or installations without management access, type the deployment name manually.
 
 ## Optional server model
 

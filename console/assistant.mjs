@@ -1,3 +1,4 @@
+import {installCatalog} from './ai-catalog.mjs'
 import {profiles} from './ai-profiles.mjs'
 // Advice only. Never give a model runtime credentials, tools, responses or arbitrary destinations.
 import {z} from 'zod'
@@ -130,6 +131,7 @@ function makePlan(draft,steps){
 export function installAssistant(options){
   const {action,read,active,log,env=process.env,send=fetch,diagnostics}=options
   const resolve=profiles(options,providerConfig,providerConfig(env))
+  installCatalog(options,providerConfig,resolve)
   let busy=false,windowStart=0,count=0
   action('aiplan',async(body,res)=>{
     const {goal,mode,draft:id,ai,writes}=body
