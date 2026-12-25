@@ -2,6 +2,29 @@
 
 Open **AI Connect** in the owner console. Start with local matching, which uses keywords and a small English–Arabic glossary. A configured model is optional. You can complete the full setup without a model account.
 
+## Explore services and prepare Revel journeys
+
+Select an existing import under **AI Connect → Explore services**. The inventory groups every imported operation by path and summary, including unsupported and restricted operations. Filter it by journey, title, HTTP method or path. These group labels are suggestions. Discovery grants no permissions. Review access separately under **Workflows** and **AI agents**.
+
+This implementation includes reviewed fan journeys for the Revel deployment at `https://revel-api.eh4.me` and its website `https://revel.eh4.me`. It recognizes an imported GET `/api/events/` at this exact origin. If the previous import has no base or source, discover `https://revel-api.eh4.me/api/openapi.json`. Keep the HTTPS origin approved in Security. Other providers remain on the general planner.
+
+1. Select **Explore services → Review fan journeys** to prepare the whole set locally. Alternatively, describe a goal, such as “Search events by name and compare ticket prices”. With model consent the planner can choose among the reviewed journeys. ANF includes name search even if the model skips that prerequisite.
+2. Review and select only the journeys you want, then confirm with your console credentials. These public reads need no Revel bearer token. ANF reuses matching saved journeys. Old workflows created with an owner credential are separate. Revoke obsolete agent permissions after checking their replacements.
+3. Test search using `Saudi Arabia`. Select **Use this event** on one row to populate the name for event details and tiers. Test again. For organization search, enter the organization name. The account directory test stays local. Deselect any unneeded tool.
+4. Create a private agent, grant only the tested tools and [connect a compatible MCP client](MCP.md). Try “Show Saudi Arabia matches”, “Compare ticket prices for Saudi Arabia vs Palestine” and “Help me sign up for this event”.
+
+| Fan need | What happens |
+| --- | --- |
+| Search by name | Public GET requests with a search filter. The adapter checks actual public titles because Revel may also match descriptions. It follows at most five numbered pages of 20 and shows up to 50 rows. |
+| Details or ticket prices | A single match or unique full title supplies the ID internally. Multiple matches or incomplete pages return choices. No automatic choice between duplicate titles. |
+| Organizations | Search public organizations by name and open Revel for membership information. |
+| Registration and login | Event-specific links return the fan to the selected event. Authentication, verification and recovery stay in Revel. |
+| Seats, RSVP, waitlist and checkout | The fan opens the selected event. Revel determines eligibility, inventory, price and completion. A successful read never proves a reservation or payment. |
+| Personal tickets, passes, invitations, invoices, memberships and settings | The service directory opens the corresponding private page. The fan signs in directly with Revel. |
+| Organizer, staff or unrecognized operations | Inventory and review only. The fan tools do not provide staff privileges or personalized data access. |
+
+The tools use the existing scoped workflow runtime, destination checks, content filter and audit log. Some operations depend on the routes present in the imported specification. The adapter does not establish delegated Revel OAuth for private records. It cannot observe the outcome after a fan leaves chat. The demonstration tournament uses simulated dates and free test tickets without stadium access.
+
 ## From a goal to a private agent
 
 1. Choose an imported API or enter a public HTTPS website or OpenAPI address. Discovery needs a supported OpenAPI document. If it cannot find one, use **API importer** to upload OpenAPI 3.0 or 3.1 JSON. Approve the exact API origin under Security and enable MFA on protected consoles.

@@ -1,3 +1,4 @@
+import {buildJourney,runJourney} from './revel-journeys.mjs'
 import {eligible} from './assistant.mjs'
 import {randomBytes,randomUUID,createCipheriv,createDecipheriv,createHash} from 'node:crypto'
 import {defineService,setPermissions,approvalBinding} from '../src/core.ts'
@@ -17,7 +18,7 @@ const fields=(args,key)=>Object.fromEntries(args.map(a=>[a[key],a.format==='date
 export const flowRoutes=plans=>plans.filter(p=>p.draft!=='sandbox'&&
   (p.write?p.propose===true:p.share&&p.steps.every(s=>s.method==='GET'))).map(p=>({
   id:agentId(p),app:p.id,service:name(p),name:p.propose?'prepare':'run',scope:agentId(p),
-  proposal:!!p.propose,title:p.propose?'Propose '+p.steps.at(-1).method+' · '+p.title:p.title,path:'',flow:true,
+  proposal:!!p.propose,...(p.journey?{journey:p.journey}:{}),title:p.propose?'Propose '+p.steps.at(-1).method+' · '+p.title:p.title,path:'',flow:true,
   args:p.inputs.map(a=>({...a,name:a.key})),fields:fields(p.inputs,'key')
 }))
 // Encrypted secrets are separate from the reviewed directory and never serialized in admin responses.
@@ -76,6 +77,16 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       return projectResult(simulated,step)
     }
     destinations.requireOrigin(request.url)
+    if(plan.journey){
+      const projected=await runJourney(plan,step,request,async url=>{
+        check(active())
+        const data=await send(url,{method:'GET',headers:{},active})
+        check(active())
+        return data
+      })
+      records.guard(projected.rows,p.agentId,'workflow output')
+      return projected
+    }
     if(post)check(canWrite(),'Recovery check required')
     const headers={}
     let secret
@@ -166,9 +177,10 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       const draft=read('drafts',[]).find(d=>d.id===body.draft)
       const {items,pin}=body
       check(draft&&pin===current().pin&&Array.isArray(items)&&items.length>=1&&items.length<=8&&
-        plans().length+items.length<=32&&body.confirm===true,'Review 1–8 tools, check capacity and refresh if the workspace changed.')
+        body.confirm===true,'Review 1–8 tools, check capacity and refresh if the workspace changed.')
       gate()
       const next=items.map(item=>{
+        if(item.journey)return buildJourney(draft,item,body.base)
         const plan=planFlow(draft,{title:item.title,steps:item.steps,base:body.base,confirm:true,
           share:item.share===true,propose:item.propose===true})
         check(plan.steps.every(step=>eligible(draft.rows.find(r=>r.path===step.path&&r.method===step.method))),
@@ -176,6 +188,11 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
         check(plan.write?plan.propose&&!plan.share:plan.share&&!plan.propose,'Only shared reads and owner-reviewed proposals are supported.')
         return plan
       })
+      const selected=next.map(p=>p.journey&&plans().find(old=>old.draft===p.draft&&old.journey===p.journey&&old.share&&
+        !old.write&&old.base===p.base&&digest(old.steps)===digest(p.steps))||p)
+      const added=next.filter(p=>selected.includes(p))
+      check(plans().length+added.length<=32&&new Set(next.map(p=>p.journey||p.id)).size===next.length,
+        'Select each journey once and check workflow capacity.')
       const schemes=new Set(next.map(p=>p.auth).filter(x=>x!=='none'))
       check(schemes.size<=1,'Select operations using a single credential type.')
       destinations.requireOrigin(next[0].base)
@@ -186,8 +203,8 @@ export function workflows({db,read,log,auth,records,gate,destinations,canWrite,k
       destinations.requireOrigin(next[0].base)
       const vault=read('flowsecrets',{})
       for(const [id,value] of sealed)vault[id]=value
-      replace([...plans(),...next],vault,null)
-      return {tools:next.map(p=>({id:p.id,title:p.title,capability:agentId(p),write:p.write,inputs:p.inputs.map(a=>({key:a.key,label:a.label,type:a.type}))}))}
+      if(added.length)replace([...plans(),...added],vault,null)
+      return {tools:selected.map(p=>({id:p.id,title:p.title,journey:p.journey,capability:agentId(p),write:p.write,inputs:p.inputs.map(a=>({key:a.key,label:a.label,type:a.type}))}))}
     })
     action('saveflow',async(body,res)=>{
       const draft=body.draft==='sandbox'?sandbox:read('drafts',[]).find(d=>d.id===body.draft)
@@ -293,7 +310,9 @@ function readDefinition(plan,call){
       for(const f of plan.inputs)validateValue(f,input[f.key])
       const results=[]
       for(const step of plan.steps){
+        if(plan.journey&&results.length&&(results[0].rows.length!==1||results[0].truncated))break
         const req=resolveStep(plan,step,input,results)
+        if(plan.journey&&results.length)req.event=results[0].rows[0]
         if(step.method!=='GET'){
           check(ctx.principal.agentId===owner)
           return {results,preview:{method:step.method,url:req.url.href,body:step.noBody?null:req.body},values:req.values}
@@ -317,6 +336,16 @@ export function sharedRead({plan,credential},guard,valid,send=sendJSON){
       else headers['X-API-Key']=credential
     }
     check(new URL(request.url).origin===new URL(plan.base).origin && await valid())
+    if(plan.journey){
+      const projected=await runJourney(plan,step,request,async url=>{
+        check(await valid())
+        const data=await send(url,{headers:{},active:valid})
+        check(await valid())
+        return data
+      })
+      guard(projected.rows,ctx.principal.agentId,'workflow output')
+      return projected
+    }
     const data=await send(request.url,{headers,active:valid})
     check(await valid())
     if(credential)check(!JSON.stringify(data).includes(JSON.stringify(credential).slice(1,-1)))

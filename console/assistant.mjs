@@ -1,3 +1,4 @@
+import {inventory,journeys,isRevel} from './revel-journeys.mjs'
 import {installCatalog} from './ai-catalog.mjs'
 import {profiles} from './ai-profiles.mjs'
 // Advice only. Never give a model runtime credentials, tools, responses or arbitrary destinations.
@@ -133,6 +134,11 @@ export function installAssistant(options){
   const resolve=profiles(options,providerConfig,providerConfig(env))
   installCatalog(options,providerConfig,resolve)
   let busy=false,windowStart=0,count=0
+  action('aiservices',({draft:id})=>{
+    const draft=read('drafts',[]).find(d=>d.id===id)
+    check(draft,'Select an API first.')
+    return inventory(draft,eligible)
+  })
   action('aiplan',async(body,res)=>{
     const {goal,mode,draft:id,ai,writes}=body
     check(['connect','workflow','diagnose'].includes(mode)&&typeof goal==='string'&&goal.trim()&&goal.length<=700&&
@@ -140,7 +146,21 @@ export function installAssistant(options){
       'Describe the task briefly without URLs, keys, account details or pasted logs.')
     const draft=read('drafts',[]).find(d=>d.id===id)
     check(draft||mode==='diagnose','Select or discover an API first.')
-    const {rows,excluded}=mode==='diagnose'?{rows:[],excluded:0}:candidates(draft,goal,writes===true)
+    // A saved Revel draft may predate support for its optional-auth, paginated list.
+    // Prefer the reviewed anonymous buyer journeys over any shared owner token.
+    const templates=mode!=='diagnose'&&isRevel(draft)?journeys(draft):[]
+    const buy=/ticket|book|buy|price|tier|seat|availability|purchase|checkout|تذاكر|تذكرة|حجز|سعر|أسعار/i.test(goal)
+    const account=/login|log in|sign.in|sign.up|account|regist|my tickets|profile|refund|cancel|password|invoic|privacy|settings|invitation|membership|تسجيل|حساب|تذاكري/i.test(goal)
+    const event=/events?|match|fixture|فعاليات|فعالية|مباراة|مباريات/i.test(goal)
+    const detail=/detail|venue|address|time|dates?|rsvp|waitlist|موقع|موعد|تفاصيل/i.test(goal)
+    const org=/organi[sz]ation|organi[sz]er|منظم/i.test(goal)
+    const every=/all services|all journeys|everything|كل الخدمات/i.test(goal)
+    const fan=templates.length&&(buy||account||event||detail||org||every)
+    const matches={search:event||buy||detail,tickets:buy,details:detail,services:account,organizations:org}
+    const {rows,excluded}=mode==='diagnose'?{rows:[],excluded:0}:fan?{
+      rows:templates.map((p,id)=>({id,score:Number(every||matches[p.journey]),order:id,method:'GET',
+        resource:terms(p.description),fields:p.steps.at(-1).columns,inputs:p.steps[0].bindings.map(b=>b.name)})),excluded:0
+    }:candidates(draft,goal,writes===true)
     const issues=diagnostics(draft)
     if(mode==='diagnose'){
       if(/401|key|expired|unauth/i.test(goal))issues.push('key')
@@ -179,6 +199,18 @@ export function installAssistant(options){
         id:r.id,fields:r.fields.slice(0,4),inputs:r.inputs.filter(x=>words.includes(x.toLowerCase())||['q','query','search'].includes(x))}))
     }
     check(active(res.locals.sid),'Sign in again.')
+    if(fan){
+      const chosen=new Set(selected.map(x=>templates[x.id].journey))
+      for(const p of templates)if(every||matches[p.journey])chosen.add(p.journey)
+      if(chosen.has('tickets')||chosen.has('details'))chosen.add('search')
+      const plans=templates.filter(p=>chosen.has(p.journey))
+      log('Owner','Prepared Revel journeys','success',mode)
+      return {plans,excluded:0,provider:config?.provider||'Revel · reviewed templates',advice:[
+        ...advice(issues.filter(x=>x!=='unsupported')),
+        'These tools use public results and first-party links. Fans sign in and confirm purchases in Revel.',
+        'Explore services to review the complete imported API.'
+      ]}
+    }
     if(mode!=='diagnose'&&!selected.length)issues.push('empty')
     if(mode==='diagnose'&&!issues.length)issues.push('grants','upstream')
     const groups=mode==='workflow'&&selected.length?[selected]:selected.map(s=>[s])

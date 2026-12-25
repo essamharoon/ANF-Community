@@ -9,6 +9,8 @@ import {consoleApp} from './server.mjs'
 import {example} from './public/studio.js'
 
 for(const [name,redirect_uri] of [
+  ['Revel','https://claude.ai/api/mcp/auth_callback'],
+  ['Gemini CLI','http://localhost:33418/oauth/callback'],
   ['Workflows','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['ChatGPT','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['Codex','http://127.0.0.1:50327/callback/bF8NVAeo0lFs'],
@@ -19,6 +21,21 @@ for(const [name,redirect_uri] of [
   const calls=[],secret='test-private-upstream'
   const sender=async(url,request)=>{
     calls.push(request)
+    if(name==='Revel'){
+      assert.deepEqual(request.headers,{})
+      assert.equal(request.method,'GET')
+      assert.equal(url.origin,'https://revel-api.eh4.me')
+      if(url.pathname==='/api/events/'){
+        const query=url.searchParams.get('search')
+        assert.ok(['Hello','Hello Cup','Missing','الهلال'].includes(query))
+        const event={id:'12345678-1234-1234-1234-123456789abc',name:'Hello Cup',visibility:'public',organization:{slug:'club'},slug:'opening',hidden:secret}
+        return {count:4,results:[event,{...event,visibility:'private',name:'Hello SECRET'},
+          {...event,name:'Hello League',id:'22345678-1234-1234-1234-123456789abc',slug:'second'},
+          {...event,name:'الهلال',id:'32345678-1234-1234-1234-123456789abc',slug:'arabic'}]}
+      }
+      assert.equal(url.pathname,'/api/events/12345678-1234-1234-1234-123456789abc/tickets/tiers')
+      return [{name:'General admission',price:'25',currency:'SAR',internal:secret}]
+    }
     assert.equal(request.headers.Authorization,'Bearer '+secret)
     return {title:'Hello',hidden:'private'}
   }
@@ -65,6 +82,34 @@ for(const [name,redirect_uri] of [
       ids.push('flow-'+plan.id+(method==='GET'?'.run':'.prepare'))
     }
   }
+  if(name==='Revel'){
+    const base='https://revel-api.eh4.me'
+    const draft=(await admin('import',{spec:{openapi:'3.1.0',info:{title:'Revel'},servers:[{url:base}],paths:{
+      '/api/events/':{get:{parameters:Array.from({length:21},(_,i)=>({in:'query',name:'filter'+i,schema:{type:'string'}}))}},
+      '/api/events/{event_id}/tickets/tiers':{get:{}},'/api/events/{event_id}/checkout':{post:{}},
+      '/api/login':{post:{}},'/api/event-admin/{event_id}':{get:{}}
+    }}})).id
+    const catalog=await admin('aiservices',{draft})
+    assert.equal(catalog.rows.length,5)
+    assert.equal(catalog.rows.at(-1).mode,'Restricted')
+    assert.equal(catalog.rows[2].mode,'Continue in Revel')
+    const plan=await admin('aiplan',{draft,mode:'connect',goal:'Search for events by name and buy tickets'})
+    assert.deepEqual(plan.plans.map(p=>p.journey),['search','tickets'])
+    const items=catalog.plans.map(p=>({...p,share:true}))
+    const body={draft,base,pin:(await admin('flows')).pin,confirm:true,items,key}
+    const bad=structuredClone(body)
+    bad.items[0].steps[0].columns=['private']
+    await post('/admin/savebatch',bad,400,false,{origin,cookie})
+    await post('/admin/savebatch',{...body,base:'https://other.example.org'},400,false,{origin,cookie})
+    const saved=await admin('savebatch',body)
+    assert.equal(saved.tools.length,3)
+    const reused=await admin('savebatch',{...body,pin:(await admin('flows')).pin})
+    assert.deepEqual(reused.tools,saved.tools)
+    assert.equal((await admin('flows')).plans.length,3)
+    ids.splice(0,ids.length,...saved.tools.map(x=>x.capability))
+    delete input.id
+    input.s1_search='Hello'
+  }
   const agent=await admin('agent',{name:'Private test',ids,days:1})
   const check=await admin('testmcp',{id:agent.id})
   assert.deepEqual(check.tools.map(t=>t.id),ids)
@@ -81,7 +126,7 @@ for(const [name,redirect_uri] of [
     'http://127.0.0.1:5000/callback?next=x','http://127.0.0.1:5000/callback#x',
     'http://127.0.0.1:5000/callback/../callback','http://127.0.0.1:5000/callback/%2F',
     'http://127.0.0.1:5000@evil.example/callback','http://127.0.0.1.evil.example:5000/callback',
-    'http://localhost:5000/callback','http://127.1:5000/callback','http://10.0.0.1:5000/callback'])
+    'http://localhost:65536/oauth/callback','http://localhost:5000/oauth/callback?evil=1','https://claude.ai.evil.com/api/mcp/auth_callback','http://localhost:5000/callback','http://127.1:5000/callback','http://10.0.0.1:5000/callback'])
     await post('/oauth/register',{redirect_uris:[uri]},400)
   await post('/oauth/register',{redirect_uris:[redirect_uri,redirect_uri]},400)
   await post('/oauth/register',{redirect_uris:[redirect_uri+'.evil']},400)
@@ -166,6 +211,30 @@ for(const [name,redirect_uri] of [
     assert.equal(calls[1].method,'GET')
     assert.ok(!JSON.stringify(result).includes(secret))
   }
+  if(name==='Revel'){
+    assert.equal(result.structuredContent.result.rows.length,2)
+    assert.deepEqual(result._meta['anf/actions'],{search:tools[0].name,tickets:tools[1].name})
+    assert.doesNotMatch(JSON.stringify(result),/SECRET|test-private|internal/)
+    assert.match(JSON.stringify(result),/revel.eh4.me\/events\/club\/opening/)
+    const {resources}=await client.listResources()
+    assert.equal(resources[0].uri,tools[0]._meta.ui.resourceUri)
+    const view=await client.readResource({uri:resources[0].uri})
+    assert.match(view.contents[0].text,/ui\/open-link/)
+    const run=async(i,q)=>(await client.callTool({name:tools[i].name,arguments:q?{s1_search:q}:{}})).structuredContent.result
+    assert.equal((await run(1,'Hello')).rows.length,2)
+    assert.equal((await run(1,'Missing')).rows.length,0)
+    assert.equal((await run(0,'الهلال')).rows[0].name,'الهلال')
+    assert.equal(calls.length,4)
+    const priced=await run(1,'Hello Cup')
+    assert.equal(priced.actions[0].open,'https://revel.eh4.me/login?returnUrl=%2Fevents%2Fclub%2Fopening')
+    assert.equal(priced.rows[0].price,'25')
+    assert.equal(priced.rows[0].event,'Hello Cup')
+    assert.ok(!JSON.stringify(priced).includes(secret))
+    const services=await run(2)
+    assert.ok(services.rows.some(x=>x.open==='https://revel.eh4.me/register'))
+    assert.ok(services.rows.some(x=>x.open==='https://revel.eh4.me/login'))
+    assert.equal(calls.length,6)
+  }else assert.deepEqual((await client.listResources()).resources,[])
   let pendingReview
   if(name==='Workflows'){
     const draft=await client.callTool({name:tools[1].name,arguments:{s1_enabled:'false'}})
@@ -180,4 +249,22 @@ for(const [name,redirect_uri] of [
   }
   assert.equal((await fetch(mcp,{headers})).status,401)
   await token({...refresh,refresh_token:next.refresh_token},400)
+})
+
+test('Additional MCP clients require exact configured HTTPS callbacks',async t=>{
+  const {default:express}=await import('express')
+  const {mountMcp}=await import('./mcp.mjs')
+  const callback='https://agent.example.org/mcp/callback'
+  const app=express()
+  const origin='https://console.example.org'
+  assert.throws(()=>mountMcp(express(),{origin,callbackURLs:'https://*.example.org/callback'}))
+  mountMcp(app,{origin,callbackURLs:callback})
+  const server=app.listen(0,'127.0.0.1')
+  await new Promise(r=>server.once('listening',r))
+  t.after(()=>server.close())
+  for(const uri of [callback,callback+'/extra',callback+'?next=elsewhere','https://other.example.org/mcp/callback']){
+    const r=await fetch('http://127.0.0.1:'+server.address().port+'/oauth/register',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({redirect_uris:[uri]})})
+    assert.equal(r.status,uri===callback?201:400)
+  }
 })

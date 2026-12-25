@@ -46,6 +46,18 @@ ANF accepts a single IPv4 loopback return address of the form `http://127.0.0.1:
 
 If registration returns `invalid_redirect_uri`, verify the updated console revision is deployed, then start a fresh login. Existing installations need a redeploy with the same volumes. Console restarts invalidate existing OAuth sessions.
 
+## Claude, Gemini CLI and other MCP clients
+
+Use the same private console URL ending in `/mcp` with Streamable HTTP, public client registration, resource indicators and S256 PKCE. Keep a separate scoped key for each client so you can revoke them independently.
+
+- The Claude callback is `https://claude.ai/api/mcp/auth_callback`.
+- Gemini CLI can return to `http://localhost:<port>/oauth/callback` or the same path on 127.0.0.1. This integration targets the CLI. Consumer app support depends on the host.
+- For another client, set `ANF_MCP_REDIRECT_URIS` on the console to a comma-separated list of exact trusted HTTPS callback URLs. Use the canonical callback from that client. Wildcards, query parameters, fragments and non-HTTPS entries are rejected at startup. Leave the setting empty unless needed.
+
+The client must send the same registered callback at authorization and exchange. The console pins the full URI and client ID. The consent screen shows the return URL and exact grants. Tests exercise OAuth with simulated clients. Check your actual client version and workspace settings before rollout.
+
+For [Revel journeys](AI-CONNECT.md), hosts supporting MCP Apps can render cards with search, detail and ticket buttons when those tools are granted. Each lookup runs through the host and the authorized MCP tool. Other hosts receive structured data and readable links. Account changes and checkout open in Revel.
+
 ## Deployment and troubleshooting
 
 No additional environment variables, database migrations or adapter services are needed. [ANF_CONSOLE_ORIGIN](ENVIRONMENT.md) supplies the exact issuer, resource base and consent origin. Forward the following paths unchanged to the **console**, preserving Authorization, Origin and content negotiation headers. Avoid proxy sign-in redirects, body logging, query logging and caching on these routes.
@@ -54,7 +66,7 @@ No additional environment variables, database migrations or adapter services are
 | --- | --- |
 | `/.well-known/oauth-protected-resource/mcp` | Public JSON describing the exact MCP URL and issuer |
 | `/.well-known/oauth-authorization-server` | Public OAuth metadata including registration and S256 |
-| `/oauth/register` | Public client registration restricted to the ChatGPT and local Codex callback profiles |
+| `/oauth/register` | Public client registration restricted to the supported callback profiles and exact operator-approved addresses |
 | `/oauth/authorize` | Browser review and explicit consent |
 | `/oauth/token` | Form POST for code exchange and rotating refresh tokens |
 | `/mcp` | Authenticated JSON-RPC POST. An unauthenticated request returns 401 with a Bearer challenge |
@@ -75,6 +87,6 @@ curl -fsS "$CONSOLE/.well-known/oauth-authorization-server"
 
 ## Security and verification
 
-ANF uses authorization code with S256 PKCE, a fixed ChatGPT redirect or restricted local Codex callback bound to the code, client-bound refresh tokens, issuer identification, a fixed MCP audience and `anf.read`. The public registration profile alone grants no access. Consent expires after five minutes and a code after one minute. Access tokens last up to 15 minutes. Refresh replaces the previous token pair. ANF checks the underlying agent on each request and invokes through its existing policy and audit runtime. The MCP endpoint rejects console cookies, browser origins and query strings. OAuth tokens cannot authenticate REST requests.
+ANF uses authorization code with S256 PKCE, an approved redirect bound to the code, client-bound refresh tokens, issuer identification, a fixed MCP audience and `anf.read`. The public registration profile alone grants no access. Consent expires after five minutes and a code after one minute. Access tokens last up to 15 minutes. Refresh replaces the previous token pair. ANF checks the underlying agent on each request and invokes through its existing policy and audit runtime. The MCP endpoint rejects console cookies, browser origins and query strings. OAuth tokens cannot authenticate REST requests.
 
 Run `node --test console/mcp.test.mjs` after installing dependencies. This uses the official MCP client with a local fixture and simulates the OAuth browser handoff. Run `python integration/importer.py` with Playwright and Chromium for the guided setup. A signed-in ChatGPT connection on your HTTPS deployment is the final acceptance test.
