@@ -1,3 +1,4 @@
+import {profiles} from './ai-profiles.mjs'
 // Advice only. Never give a model runtime credentials, tools, responses or arbitrary destinations.
 import {z} from 'zod'
 import {contentRisk} from '../src/guardrails.ts'
@@ -34,6 +35,7 @@ const selection=z.strictObject({steps:z.array(z.strictObject({
   inputs:z.array(z.string().max(64)).max(12)
 })).max(8),issues:z.array(z.enum(Object.keys(issueText))).max(4)})
 const endpoints={
+  openrouter:'https://openrouter.ai/api/v1/chat/completions',
   openai:'https://api.openai.com/v1/chat/completions',
   gemini:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
   claude:'https://api.anthropic.com/v1/messages'
@@ -125,10 +127,10 @@ function makePlan(draft,steps){
   }
   return {title:group.at(-1).label,steps:group,auth:scheme,write:group.at(-1).method!=='GET'}
 }
-export function installAssistant({action,read,active,log,env=process.env,send=fetch,diagnostics}){
-  const config=providerConfig(env)
+export function installAssistant(options){
+  const {action,read,active,log,env=process.env,send=fetch,diagnostics}=options
+  const resolve=profiles(options,providerConfig,providerConfig(env))
   let busy=false,windowStart=0,count=0
-  action('aistatus',()=>({provider:config?.provider||null,model:config?.model||null,invalid:!!config?.invalid}))
   action('aiplan',async(body,res)=>{
     const {goal,mode,draft:id,ai,writes}=body
     check(['connect','workflow','diagnose'].includes(mode)&&typeof goal==='string'&&goal.trim()&&goal.length<=700&&
@@ -148,9 +150,11 @@ export function installAssistant({action,read,active,log,env=process.env,send=fe
       if(/approval|write/i.test(goal))issues.push('review')
     }
     const limit=mode==='workflow'?4:8
-    let selected=[]
+    let selected=[],config
     if(ai===true){
-      check(config?.provider&&body.confirm===true,'Configure a model and confirm the metadata transfer.')
+      check(body.confirm===true,'Confirm the metadata transfer.')
+      config=await resolve(body.profile)
+      check(active(res.locals.sid)&&config?.provider,'Configure a model and confirm the metadata transfer.')
       if(Date.now()-windowStart>=60000){windowStart=Date.now();count=0}
       check(!busy&&count<6,'Wait before requesting another AI plan.')
       busy=true;count++

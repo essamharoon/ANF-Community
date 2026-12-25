@@ -13,7 +13,7 @@ const submit=(form,busy,fn)=>form.onsubmit=ev=>{
  busy(form.querySelector('button[type=submit]'),()=>fn(Object.fromEntries(new FormData(form))))
 }
 export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toast}){
- const status=await api('aistatus')
+ let status=await api('aistatus')
  if(!node.isConnected)return
  const $=sel=>node.querySelector(sel)
  const drafts=[...state.drafts]
@@ -27,8 +27,10 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
  <label>Describe your goal or issue<textarea id="aiGoal" maxlength="700" rows="3" required dir="auto"></textarea></label>
  <small>Leave out credentials, personal information, raw logs and URLs.</small>
  <label class="check" id="aiWrites"><input type="checkbox">Include proposals for writes. Only the owner can send a reviewed request.</label>
- ${status.provider?`<label class="check"><input type="checkbox" id="aiRemote">Use ${e(status.provider)} · ${e(status.model)} for this plan. Send the goal, normalized resource terms, field names and diagnostic codes to the model.</label>`:
- `<div class="tip">Local matching is active. ${status.invalid?'Check the provider configuration.':'For model-assisted planning, set ANF_AI_PROVIDER, ANF_AI_MODEL and the provider credential on the console server.'}</div>`}
+ <label>Planning model<select id="aiModel"></select></label>
+ <div class="row"><button type="button" id="aiAdd">Add model</button><button type="button" id="aiRemove" hidden>Remove model</button></div>
+ ${status.invalid?'<small>Check the server model settings in Coolify.</small>':''}
+ <label class="check" id="aiConsent" hidden><input type="checkbox" id="aiRemote">Send this goal, normalized resource terms, field and input names, methods and diagnostic codes to the selected model for this plan.</label>
  <div class="row"><button type="submit" class="primary">Prepare plan</button><a href="#importer">Import JSON</a></div>
  </form></div><div class="stack" aria-live="polite" id="aiResult"></div>`
  const source=$('#aiSource'),goal=$('#aiGoal'),form=$('form'),result=$('#aiResult')
@@ -57,9 +59,81 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
  }
  for(const b of node.querySelectorAll('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode)
  switchMode('connect')
+ const models=$('#aiModel'),remote=$('#aiRemote'),remove=$('#aiRemove')
+ const names={openai:'OpenAI',claude:'Claude',gemini:'Gemini',openrouter:'OpenRouter',azure:'Azure OpenAI',ollama:'Ollama'}
+ const label=p=>[names[p.provider],p.model,p.host].filter(Boolean).join(' · ')
+ function refresh(next,selected){
+   status=next
+   models.innerHTML='<option value="">Local matching · No API key</option>'+
+     (next.provider?`<option value="server">${e(label(next))} · Server</option>`:'')+
+     next.profiles.map(p=>`<option value="${e(p.id)}">${e(label(p))}</option>`).join('')
+   models.value=selected||''
+   if(models.selectedIndex<0)models.value=''
+   changeModel()
+ }
+ function changeModel(){
+   reset()
+   remove.hidden=!models.value||models.value==='server'
+   $('#aiConsent').hidden=!models.value
+   remote.required=!!models.value
+   remote.disabled=!models.value
+   try{localStorage.setItem('anf.model',models.value)}catch{}
+ }
+ let favorite=''
+ try{favorite=localStorage.getItem('anf.model')}catch{}
+ refresh(status,favorite)
+ models.onchange=changeModel
+ $('#aiAdd').onclick=()=>{
+   show('Add a model',`<form class="stack" autocomplete="off">
+     <label>Provider<select name="provider">${Object.entries(names).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label>
+     <label>Model ID or deployment name<input name="model" required maxlength="100"></label>
+     <label id="aiHost">Provider hostname<input name="host" maxlength="255"></label>
+     <label id="aiKey">Provider API key<input type="password" name="apiKey" autocomplete="new-password" minlength="8" maxlength="4096"></label>
+     <small id="aiNote"></small>
+     ${proof(state.security.mfa)}
+     <button type="submit" class="primary">Save model</button><p class="msg"></p></form>`)
+   const f=modal.querySelector('form'),{provider,model,host,apiKey}=f.elements
+   provider.onchange=()=>{
+     const id=provider.value
+     apiKey.value=host.value=model.value=''
+     apiKey.disabled=modal.querySelector('#aiKey').hidden=id==='ollama'
+     apiKey.required=!apiKey.disabled
+     host.disabled=modal.querySelector('#aiHost').hidden=!['azure','ollama'].includes(id)
+     host.required=id==='azure'
+     host.placeholder=id==='azure'?'resource.openai.azure.com':'127.0.0.1, localhost or ollama'
+     model.placeholder=id==='openrouter'?'provider/model-name':'Exact model ID'
+     modal.querySelector('#aiNote').textContent=id==='ollama'?'Uses port 11434 from the console server. No provider key required.':
+       'Use a dedicated key for '+names[id]+'. ANF encrypts it on the server. Saving does not contact the provider.'
+   }
+   provider.onchange()
+   submit(f,busy,async values=>{
+     apiKey.value=f.elements.key.value=''
+     if(f.elements.code)f.elements.code.value=''
+     const next=await api('aimodel',values)
+     modal.close()
+     if(node.isConnected)refresh(next,next.added)
+     toast('Model saved. Approve a plan to test it.')
+   })
+ }
+ remove.onclick=()=>{
+   const id=models.value
+   show('Remove saved model',`<form class="stack" autocomplete="off">
+     <p>Remove ${e(models.selectedOptions[0].textContent)} and its saved credential from this console? This leaves the provider key active at the provider.</p>
+     ${proof(state.security.mfa)}
+     <button type="submit">Remove model</button><p class="msg"></p></form>`)
+   const f=modal.querySelector('form')
+   submit(f,busy,async values=>{
+     f.reset()
+     const next=await api('aimodel',{...values,remove:id})
+     modal.close()
+     if(node.isConnected)refresh(next,'')
+   })
+ }
  form.oninput=reset
  source.onchange=reset
  submit(form,busy,async()=>{
+   const profile=models.value
+   if(profile&&!remote.checked)return toast('Approve this model request first.')
    const request=++version
    const active=()=>request===version&&node.isConnected
    result.textContent='Checking the API source…'
@@ -80,7 +154,7 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
      const draft=drafts.find(d=>d.id===source.value),ai=!!$('#aiRemote')?.checked
      if(ai)$('#aiRemote').checked=false
      result.textContent=ai?'Checking the model recommendation…':'Matching operations locally…'
-     const response=await api('aiplan',{mode,draft:source.value,goal:goal.value.trim(),writes:$('#aiWrites input').checked,ai,confirm:ai})
+     const response=await api('aiplan',{mode,draft:source.value,goal:goal.value.trim(),writes:$('#aiWrites input').checked,ai,profile,confirm:ai})
      if(!active())return
      result.innerHTML=`<div class="panel pad stack"><b>${mode==='diagnose'?'Checks and suggested fixes':response.plans.length+' proposed tools'} · ${e(response.provider)}</b>
      ${response.advice.map(a=>`<p>${e(a)}</p>`).join('')}
