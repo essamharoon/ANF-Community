@@ -1,3 +1,4 @@
+import {modelPicker} from './model-picker.js'
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const csv=value=>value.split(',').map(x=>x.trim()).filter(Boolean)
 const modes=[
@@ -28,7 +29,7 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
  <small>Leave out credentials, personal information, raw logs and URLs.</small>
  <label class="check" id="aiWrites"><input type="checkbox">Include proposals for writes. Only the owner can send a reviewed request.</label>
  <label>Planning model<select id="aiModel"></select></label>
- <div class="row"><button type="button" id="aiAdd">Add model</button><button type="button" id="aiRemove" hidden>Remove model</button></div>
+ <div class="row"><button type="button" id="aiAdd">Add model</button><button type="button" id="aiBrowse" hidden>Browse models</button><button type="button" id="aiRemove" hidden>Remove model</button></div>
  ${status.invalid?'<small>Check the server model settings in Coolify.</small>':''}
  <label class="check" id="aiConsent" hidden><input type="checkbox" id="aiRemote">Send this goal, normalized resource terms, field and input names, methods and diagnostic codes to the selected model for this plan.</label>
  <div class="row"><button type="submit" class="primary">Prepare plan</button><a href="#importer">Import JSON</a></div>
@@ -61,7 +62,7 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
  switchMode('connect')
  const models=$('#aiModel'),remote=$('#aiRemote'),remove=$('#aiRemove')
  const names={openai:'OpenAI',claude:'Claude',gemini:'Gemini',openrouter:'OpenRouter',azure:'Azure OpenAI',ollama:'Ollama'}
- const label=p=>[names[p.provider],p.model,p.host].filter(Boolean).join(' · ')
+ const label=p=>[names[p.provider],p.model,p.host,p.provider==='openai'&&p.model==='gpt-6.2-sol'?'Recommended':''].filter(Boolean).join(' · ')
  function refresh(next,selected){
    status=next
    models.innerHTML='<option value="">Local matching · No API key</option>'+
@@ -73,6 +74,7 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
  }
  function changeModel(){
    reset()
+   $('#aiBrowse').hidden=!models.value
    remove.hidden=!models.value||models.value==='server'
    $('#aiConsent').hidden=!models.value
    remote.required=!!models.value
@@ -83,38 +85,13 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
  try{favorite=localStorage.getItem('anf.model')}catch{}
  refresh(status,favorite)
  models.onchange=changeModel
- $('#aiAdd').onclick=()=>{
-   show('Add a model',`<form class="stack" autocomplete="off">
-     <label>Provider<select name="provider">${Object.entries(names).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label>
-     <label>Model ID or deployment name<input name="model" required maxlength="100"></label>
-     <label id="aiHost">Provider hostname<input name="host" maxlength="255"></label>
-     <label id="aiKey">Provider API key<input type="password" name="apiKey" autocomplete="new-password" minlength="8" maxlength="4096"></label>
-     <small id="aiNote"></small>
-     ${proof(state.security.mfa)}
-     <button type="submit" class="primary">Save model</button><p class="msg"></p></form>`)
-   const f=modal.querySelector('form'),{provider,model,host,apiKey}=f.elements
-   provider.onchange=()=>{
-     const id=provider.value
-     apiKey.value=host.value=model.value=''
-     apiKey.disabled=modal.querySelector('#aiKey').hidden=id==='ollama'
-     apiKey.required=!apiKey.disabled
-     host.disabled=modal.querySelector('#aiHost').hidden=!['azure','ollama'].includes(id)
-     host.required=id==='azure'
-     host.placeholder=id==='azure'?'resource.openai.azure.com':'127.0.0.1, localhost or ollama'
-     model.placeholder=id==='openrouter'?'provider/model-name':'Exact model ID'
-     modal.querySelector('#aiNote').textContent=id==='ollama'?'Uses port 11434 from the console server. No provider key required.':
-       'Use a dedicated key for '+names[id]+'. ANF encrypts it on the server. Saving does not contact the provider.'
-   }
-   provider.onchange()
-   submit(f,busy,async values=>{
-     apiKey.value=f.elements.key.value=''
-     if(f.elements.code)f.elements.code.value=''
-     const next=await api('aimodel',values)
-     modal.close()
+ const picker=source=>modelPicker({source,api,modal,show,proof:proof(state.security.mfa),submit,busy,names,
+   saved:next=>{
      if(node.isConnected)refresh(next,next.added)
      toast('Model saved. Approve a plan to test it.')
-   })
- }
+   }})
+ $('#aiAdd').onclick=()=>picker()
+ $('#aiBrowse').onclick=()=>picker(models.value==='server'?{id:'server',provider:status.provider,model:status.model}:status.profiles.find(p=>p.id===models.value))
  remove.onclick=()=>{
    const id=models.value
    show('Remove saved model',`<form class="stack" autocomplete="off">

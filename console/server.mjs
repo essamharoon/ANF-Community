@@ -263,7 +263,7 @@ export function consoleApp({dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,update
   installDirectory({app,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)
-  installAssistant({action,read,save,tx,prove:body=>{gate();auth.requireProof(body)},
+  installAssistant({action,read,save,tx,isOwnerKey:value=>hash(value.trim())===read('owner',owner),prove:body=>{gate();auth.requireProof(body)},
     profileKey:join(ops?dirname(ops.key):dir,'ai-models.key'),active:auth.active,log,env:aiEnv,send:aiTransport,
     diagnostics:draft=>{
       const issues=[]

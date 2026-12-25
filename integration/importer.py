@@ -15,6 +15,11 @@ const server=createServer()
 server.listen(0,'127.0.0.1',()=>{
   const origin='http://localhost:'+server.address().port
   const instance=consoleApp({origin,dir:process.argv[1],owner:createHash('sha256').update(process.env.TEST_KEY).digest('hex'),
+    aiTransport:async(url,opts)=>{
+      if(opts.method==='GET'&&url==='http://127.0.0.1:11434/api/tags')return Response.json({models:[{name:'sample:7b'}]})
+      if(opts.method==='GET'&&url==='https://api.openai.com/v1/models')return Response.json({data:[{id:'other'},{id:'gpt-6.2-sol'}]})
+      throw Error('Unexpected AI request')
+    },
     reader:async url=>{
       if(url.href==='https://catalog.example.org/categories?item=Blue+mug')return {category:{label:'Ceramics'},internal:'hidden'}
       if(url.href!=='https://catalog.example.org/items?q=blue')throw Error('Unexpected request')
@@ -66,12 +71,20 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         page.goto(origin+'/#assistant')
         expect(page.locator('#aiModel')).to_have_value('')
         page.click('#aiAdd')
+        page.fill('dialog input[name=apiKey]','dummy-test-only')
+        page.locator('dialog input[name=apiKey]').blur()
+        expect(page.locator('#aiChoices option').nth(1)).to_contain_text('Recommended')
+        page.fill('#aiSearch','other')
+        expect(page.locator('#aiChoices option')).to_have_count(2)
         page.select_option('dialog select[name=provider]','ollama')
         expect(page.locator('dialog input[name=apiKey]')).to_be_hidden()
-        page.fill('dialog input[name=model]','sample:7b')
+        page.select_option('#aiChoices','sample:7b')
         page.fill('dialog input[name=key]',key)
         page.click('dialog button[type=submit]')
         expect(page.locator('#aiRemote')).to_be_visible()
+        page.click('#aiBrowse')
+        expect(page.locator('#aiChoices option').nth(1)).to_contain_text('sample:7b')
+        page.click('dialog [data-action=close]')
         page.check('#aiRemote')
         page.fill('#aiGoal','List connections')
         expect(page.locator('#aiRemote')).not_to_be_checked()
