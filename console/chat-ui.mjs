@@ -1,5 +1,5 @@
 // One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
-export const uri='ui://anf/journeys-v4.html'
+export const uri='ui://anf/journeys-v5.html'
 export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
   _meta:{'openai/widgetCSP':{connect_domains:[],resource_domains:['https://revel-api.eh4.me']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:['https://revel-api.eh4.me']}}}}
 export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}
@@ -15,7 +15,7 @@ export function presentation(route,result,actions){
 function mount(){
   const list=document.querySelector('main'),info=document.getElementById('info')
   const form=document.querySelector('form'),heading=document.querySelector('header')
-  let seq=0,waiting=0,actions={},current,committing=false
+  let seq=0,waiting=0,actions={},current,committing=false,order,checking=false
   function notify(method,params,request=false){
     parent.postMessage({jsonrpc:'2.0',method,params,...(request?{id:++seq}:{})},'*')
   }
@@ -30,14 +30,37 @@ function mount(){
       window.setTimeout(()=>{if(waiting===id)failed()},25000)
     }
   }
+  function reconcile(data){
+    checking=false
+    const result=data?.structuredContent?.result
+    const tickets=result?.kind==='personal'&&Array.isArray(result.rows)?result.rows.filter(t=>
+      t.name===order?.event&&t.tier===order.tier&&t.status==='active'&&Date.parse(t.start)===Date.parse(order.start)):[]
+    list.replaceChildren()
+    info.textContent=tickets.length?'Revel lists an active ticket for this selection. Check My tickets for details.':
+      'We could not verify this reservation. Check My tickets in Revel before booking again.'
+    if(tickets.length){
+      const card=add(list,'article','')
+      add(card,'strong','Active ticket','success')
+      add(card,'h2',order.event)
+      add(card,'div',order.tier)
+    }
+    button(list,'View My tickets on Revel',()=>notify('ui/open-link',{url:'https://revel.eh4.me/dashboard/tickets'},true))
+    myTickets()
+    order=undefined
+  }
   function failed(){
     waiting=0
-    info.textContent=committing?'Booking outcome unknown. Check My tickets before trying again.':'Request unavailable. Check your access or try again.'
+    if(checking)return reconcile()
     if(committing){
-      list.replaceChildren()
       committing=false
-      myTickets()
+      list.replaceChildren()
+      if(!actions.myTickets||!order)return reconcile()
+      checking=true
+      call(actions.myTickets)
+      info.textContent='Checking My tickets with Revel…'
+      return
     }
+    info.textContent='Request unavailable. Check your access or try again.'
   }
   function lookup(name,value){if(value.trim())call(name,{s1_search:value.trim()})}
   form.onsubmit=e=>{e.preventDefault();lookup(actions.search,form.querySelector('input').value)}
@@ -127,6 +150,7 @@ function mount(){
       button(card,'Confirm free reservation',()=>{
         if(waiting||committing)return
         list.replaceChildren()
+        order=row
         call(actions.confirm,{confirmation:proof},true)
       },'primary')
       button(card,'Edit selection',()=>{if(!waiting)render(current)})
@@ -186,6 +210,11 @@ function mount(){
     if(d.id===1&&d.result)notify('ui/notifications/initialized',{})
     if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)render(d.params)
     if(waiting&&d.id===waiting){
+      if(checking){
+        waiting=0
+        return reconcile(d.error||d.result?.isError?undefined:d.result)
+      }
+      if(committing&&(d.error||d.result?.isError||d.result?.structuredContent?.result?.kind!=='receipt'))return failed()
       if(!committing&&actions.access&&d.result?._meta?.['mcp/www_authenticate']){
         waiting=0
         info.textContent='Approve booking access in ANF and Revel, then refresh ticket options. Nothing reserved.'

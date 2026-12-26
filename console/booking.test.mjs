@@ -99,6 +99,19 @@ test('Embedded selection → review → confirmation → receipt uses host tool 
   assert.ok(find('ABC'))
   assert.equal(messages.filter(m=>m.method==='tools/call').length,2)
   assert.ok(!messages.some(m=>m.method==='ui/open-link'))
+  for(const status of ['active','cancelled']){
+    emit({method:'ui/notifications/tool-result',params:{structuredContent:{result},_meta:presentation({journey:'tickets'},result,{...actions,myTickets:'mine'})}})
+    find('Review free reservation').onclick()
+    emit({id:messages.at(-1).id,result:await quote()})
+    find('Confirm free reservation').onclick()
+    const last=messages.at(-1)
+    emit({id:last.id,error:{code:-1}})
+    assert.equal(messages.at(-1).params.name,'mine')
+    emit({id:messages.at(-1).id,result:{structuredContent:{result:{kind:'personal',rows:[{name:'M01',tier:'General',start:'2027-01-01T00:00:00+00:00',status}]}}}})
+    assert.equal(!!find('Active ticket'),status==='active')
+    assert.equal(messages.at(-1).params.name,'mine')
+    assert.ok(!find('Confirm free reservation'))
+  }
   const access={access:'anf_booking_access'}
   emit({method:'ui/notifications/tool-result',params:{structuredContent:{result},_meta:presentation({journey:'tickets'},result,access)}})
   assert.ok(!find('Review free reservation'))
