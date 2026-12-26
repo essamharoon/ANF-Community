@@ -38,7 +38,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryA2a=false,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -267,7 +267,7 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   const releaseStatus=releases({action,secureChange,auth,tx,ok,log,ready,ops,currentBackup,linked:!!sync})
   const updates=deployment({env:updateEnv||{ANF_UPDATE_CHECK:'false'},transport:updateTransport,action,ok,auth,
     secureChange,ready,backup:recovery.backup,log,current:releaseStatus().current,linked:!!sync&&!!ops&&protectedOwner})
-  installDirectory({app,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
+  installDirectory({app,directoryA2a,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)
   action('revelstatus',()=>fans.status(destinations))
@@ -526,7 +526,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     syncEnv:process.env,updateEnv:process.env,
     onOwnerLogin:local?()=>rmSync('/vault/initial-console-key',{force:true}):undefined,transport:local?proxyRead:fetch,
     allowedOrigins:process.env.ANF_ALLOWED_ORIGINS,origin:process.env.ANF_CONSOLE_ORIGIN||(local?staging:'http://localhost:8080'),
-    revelEnabled:process.env.ANF_REVEL==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})
+    revelEnabled:process.env.ANF_REVEL==='1',directoryA2a:process.env.ANF_DIRECTORY_A2A==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})
   await instance.sync?.start()
   const server=instance.app.listen(8080,local?'0.0.0.0':'127.0.0.1',()=>console.log('Console ready'))
   server.headersTimeout=10000

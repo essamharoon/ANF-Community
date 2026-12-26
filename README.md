@@ -1,5 +1,7 @@
 # ANF · Agent Native Framework
 
+**[Community development roadmap and A2A setup](docs/COMMUNITY-ROADMAP.md)**
+
 **Give AI agents a way to use your app or website. Start a local Agent Channel in five minutes.**
 
 ANF is the framework. An **Agent Channel** is the interface you build with it, alongside your website and mobile app. All three can call the same business services. Your backend keeps control of data, permissions and business rules.

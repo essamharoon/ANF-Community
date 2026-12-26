@@ -32,7 +32,7 @@ Staging includes a curated Revel website link labeled `operator-demo`. It has no
 
 ![Service registry with an Arabic ticket search and provider controls](images/registry.png)
 
-1. Sign in to the console and choose **Service registry → Register provider**. Use a domain you control with an existing MCP service at `https://<domain>/mcp`. Supply a lowercase category, uppercase two-letter countries, lowercase two-letter languages and English and Arabic descriptions. Add synonyms and spelling variants your customers actually use.
+1. Sign in to the console and choose **Service registry → Register provider**. Use a domain you control with an existing MCP service at `https://<domain>/mcp`. For ANF directory providers, import JSON with `"mcpPath":"/registry/mcp"`, anonymous access (`"auth":"none"`) and read-only services. All other paths except the default `/mcp` are rejected. Supply a lowercase category, uppercase two-letter countries, lowercase two-letter languages and English and Arabic descriptions. Add synonyms and spelling variants your customers actually use.
 2. Start with private visibility. For multiple services choose **Import JSON** and use the shape below. Replace the illustrative domain with your own before submitting. Reserved example domains are rejected.
 3. Create the exact DNS TXT record displayed under **Provider records** at `_anf.<domain>`. Each `anf=<UUID>` challenge lasts 24 hours. If your DNS panel adds the zone name automatically, enter only the relative host.
 4. Choose **Verify and publish**. Review visibility and use the requested owner proof. Managed deployments require MFA. DNS proof establishes control of the name at verification time. Check the actual service, identity, policies and availability independently.

@@ -1,3 +1,4 @@
+import {installDirectoryA2a} from './directory-a2a.mjs'
 import {installOpen,catalogService} from './open.mjs'
 import {randomUUID} from 'node:crypto'
 import {Resolver} from 'node:dns/promises'
@@ -22,7 +23,7 @@ const tool={name:'search_services',
     effect:{type:'string',enum:['read','write','*']},page:{type:'string',description:'Next page from previous search'}
   }}}
 const txt=host=>new Resolver({timeout:2500,tries:2}).resolveTxt(host+'.')
-export function installDirectory({app,action,read,save,tx,secureChange,auth,log,quota,origin,ok,small,resolveTxt=txt,demoEnabled}){
+export function installDirectory({app,directoryA2a,action,read,save,tx,secureChange,auth,log,quota,origin,ok,small,resolveTxt=txt,demoEnabled}){
   const directory=new ServiceDirectory({read:()=>read('serviceRegistry',[]),
     save:(_,rows)=>save('serviceRegistry',rows)},resolveTxt)
   const guest=randomUUID(),owner=randomUUID()
@@ -31,7 +32,7 @@ export function installDirectory({app,action,read,save,tx,secureChange,auth,log,
     en:'Search demonstration matches and ticket options',ar:'البحث عن المباريات وتذاكر العرض التجريبي',
     keywords:['event','events','match','matches','ticket','tickets','football','Riyadh','AFC','stadium','Saudi','soccer','booking','تذاكر','مباراة','مباريات','الرياض','السعودية','آسيا','حجز','كرة القدم']
   }:null
-  const engine=run({services:[directory.service(example),catalogService({origin,directory,tenant,example,demoEnabled})],approvedDigest:pin,quota,maxConcurrent:12,
+  const engine=run({services:[directory.service(example),catalogService({origin,directory,tenant,example,demoEnabled,directoryA2a})],approvedDigest:pin,quota,maxConcurrent:12,
     identity:{async verify(key){
       if(key!==guest&&key!==owner)return null
       return {tenantId:tenant,agentId:key===owner?'Directory owner':'Directory reader',
@@ -41,7 +42,7 @@ export function installDirectory({app,action,read,save,tx,secureChange,auth,log,
     audit:{async append(e){if(e.stage==='decision'||e.stage==='outcome')log(e.agentId||'Directory',e.capability,e.outcome,e.requestId)}},
     approvals:{async verifyAndConsume(){return false}}
   })
-  installOpen({app,origin,engine,guest,small,demoEnabled,quota,audit:{async append(e){if(e.stage==='outcome')log('Preview',e.capability,e.outcome,e.requestId)}}})
+  installOpen({app,origin,engine,guest,small,demoEnabled,directoryA2a,quota,audit:{async append(e){if(e.stage==='outcome')log('Preview',e.capability,e.outcome,e.requestId)}}})
   const query=async(data,credential)=>{
     const parsed=directoryQuery.safeParse({...defaults,...data})
     if(!parsed.success)return {ok:false,error:'invalid_query'}
@@ -92,7 +93,12 @@ export function installDirectory({app,action,read,save,tx,secureChange,auth,log,
        req.headers['sec-fetch-site']==='cross-site'||!req.is('application/json'))return res.status(400).json({error:'invalid_request'})
     next()
   }
+  if(directoryA2a)installDirectoryA2a({app,origin,caller,small,search:async input=>{
+    const result=await query(input,guest)
+    return result.ok?{ok:true,result:result.result}:{ok:false,error:result.error}
+  }})
   app.get('/.well-known/anf.json',(_,res)=>res.json({version:1,scope:'public directory metadata',
+    ...(directoryA2a?{agentCard:origin+'/.well-known/agent-card.json'}:{}),
     mcp:origin+'/registry/mcp',search:origin+'/registry/v1/search',method:'POST',tool:tool.name,
     execution:false,notice:'ANF Community convention. Only reviewed public listings are visible.'}))
   app.post('/registry/v1/search',caller,small,async(req,res)=>{
