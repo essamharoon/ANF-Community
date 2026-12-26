@@ -37,7 +37,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -103,7 +103,7 @@ export function consoleApp({revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,ow
     const a=db.prepare('SELECT permissions FROM agents WHERE id=? AND expires>? AND revoked IS NULL').get(p.agentId,Date.now())
     return !!a&&JSON.parse(a.permissions).includes(id)
   }
-  const fans=revelClient(origin,revelClientId,sender)
+  const fans=revelClient(origin,revelClientId,sender,revelMode,()=>!protectedOwner||auth.status().mfa)
   const flow=workflows({revel:fans,db,read,log,auth,records,gate,destinations,canWrite:()=>healthy&&!shutting&&recovery.ready(),send:sender,current:()=>live,allowed,
     keyFile:join(ops?dirname(ops.key):dir,'workflows.key'),
     replace(flows,vault,remove){

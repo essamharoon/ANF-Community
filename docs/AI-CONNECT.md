@@ -27,12 +27,14 @@ The tools use the existing scoped workflow runtime, destination checks, content 
 
 ## Link individual Revel accounts
 
+**Provider approval is required.** The provider must enforce the [dashboard policy contract](REVEL-ACCESS.md) before enabling personal tools. The default is public events with verified account access. A client ID alone never enables a personal read. Use a manual registration, obtain staff verification, and confirm the installation with **Check Revel OAuth**. Keep shared owner credentials out of fan workflows.
+
 1. In **Explore services**, use **Check Revel OAuth**. It checks the approved API’s public version endpoint without credentials. If the provider is disabled, configure a protected signing key file on the Revel backend with `OIDC_SIGNING_KEY_PATH` and set `OAUTH_ISSUER=https://revel-api.eh4.me`. Verify that the frontend serves the consent page and the API proxy routes `/o/token`. See [Revel 3.24 OAuth configuration and scope limits](https://github.com/letsrevel/revel-backend/blob/v3.24.0/docs/developer-guide/oauth.md).
 2. Register a **public** client under Revel **Settings → Developer apps → New app** with only `me:read` and the exact callback shown in the check, e.g. `https://anf2.eh4.me/oauth/revel/callback`. Set `ANF_REVEL_CLIENT_ID` on the ANF console in Coolify and redeploy. Keep the signing key on Revel. Redact callback query strings from proxy logs.
 3. Import the dashboard GET routes. Select the required personal tools explicitly. **My tickets** shows event, start, tier and status. **My RSVPs** shows event, start and status. **My invitations** shows event and start. **My invoice totals** shows seller, status, gross amount and currency. Each uses the first page with Revel’s default filters, which can omit past events. Open Revel for the full list. The owner preview checks configuration only.
 4. Grant the selected tools to a private agent. Reconnect the client and choose to link your own Revel account during ANF consent. With a mix of tools you can skip linking and use the other tools. Test with “Show my tickets” and compare with the same account in Revel. Disconnect in Revel’s connected apps or revoke the agent in ANF. Never share an authorized client session between fans.
 
-The Revel scope also allows access to profile, email and other personal records. ANF sends only the selected dashboard summaries to the connected client. Revel handles account changes, checkout, cancellations and RSVP submissions. No attendee write scope exists in this version.
+Stock Revel grants profile, email and other personal records under this scope. Use provider-side dashboard restrictions before linking. ANF sends only the selected dashboard summaries to the connected client. Revel handles account changes, checkout, cancellations and RSVP submissions. No attendee write scope exists in this version.
 
 ## From a goal to a private agent
 

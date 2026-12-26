@@ -20,8 +20,13 @@ for(const [name,redirect_uri] of [
   const key=randomBytes(32).toString('hex'),owner=createHash('sha256').update(key).digest('hex')
   const calls=[],secret='test-private-upstream'
   const challenges=new Map()
-  let denied=false
+  let denied=false,reviewed=true
   const sender=async(url,request)=>{
+    if(name==='Revel'&&url.pathname==='/api/anf/access'){
+      assert.equal(url.searchParams.get('client'),'example-client')
+      assert.deepEqual(request.headers,{})
+      return {version:2,dashboards:['tickets','invitations','rsvps','invoices'],mode:'verified',verified:reviewed,client:'example-client',callback:origin+'/oauth/revel/callback'}
+    }
     if(name==='Revel'&&url.pathname==='/api/version'){
       assert.deepEqual(request.headers,{})
       assert.ok(request.active())
@@ -115,7 +120,7 @@ for(const [name,redirect_uri] of [
       '/api/login':{post:{}},'/api/event-admin/{event_id}':{get:{}}
     }}})).id
     const catalog=await admin('aiservices',{draft})
-    assert.deepEqual(await admin('revelstatus'),{provider:false,configured:true,callback:origin+'/oauth/revel/callback'})
+    assert.deepEqual(await admin('revelstatus'),{provider:false,configured:true,requiresMfa:false,mode:'verified',verified:false,callback:origin+'/oauth/revel/callback'})
     assert.equal(catalog.rows.length,9)
     assert.equal(catalog.rows.at(-1).mode,'Restricted')
     assert.equal(catalog.rows[2].mode,'Continue in Revel')
@@ -266,7 +271,8 @@ for(const [name,redirect_uri] of [
       const start=await begin()
       const headers={cookie:start.headers.get('set-cookie').split(';')[0],origin}
       const review=await post('/oauth/authorize',{key:agent.key,nonce:nonce(await start.text())},200,true,headers)
-      const link=await post('/oauth/authorize',{nonce:nonce(await review.text()),approve:'link'},303,true,headers)
+      const link=await post('/oauth/authorize',{nonce:nonce(await review.text()),approve:'link'},reviewed?303:403,true,headers)
+      if(!reviewed)return assert.equal(link.headers.get('location'),null)
       const target=new URL(link.headers.get('location')),q=target.searchParams
       assert.equal(target.origin+target.pathname,'https://revel.eh4.me/oauth/authorize')
       assert.equal(q.get('scope'),'me:read')
@@ -290,6 +296,9 @@ for(const [name,redirect_uri] of [
       assert.equal(list.length,7)
       return {c,call:(i=3)=>c.callTool({name:list[i].name,arguments:{}})}
     }
+    reviewed=false
+    await link('unreviewed')
+    reviewed=true
     await link('bad')
     const [a,b]=await Promise.all([link('Alice'),link('Bob')])
     const [one,two]=await Promise.all([a.call(),b.call()])

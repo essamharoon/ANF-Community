@@ -1,4 +1,4 @@
-import {personal} from './revel-access.mjs'
+import {personal,shareable} from './revel-access.mjs'
 import {buildJourney,runJourney} from './revel-journeys.mjs'
 import {eligible} from './assistant.mjs'
 import {randomBytes,randomUUID,createCipheriv,createDecipheriv,createHash} from 'node:crypto'
@@ -16,7 +16,7 @@ const writeId=p=>name(p)+'.commit'
 const token=()=>randomBytes(32).toString('base64url')
 const owner='Workflow owner'
 const fields=(args,key)=>Object.fromEntries(args.map(a=>[a[key],a.format==='date'?'date':'string']))
-export const flowRoutes=plans=>plans.filter(p=>p.draft!=='sandbox'&&
+export const flowRoutes=plans=>plans.filter(p=>p.draft!=='sandbox'&&shareable(p)&&
   (p.write?p.propose===true:p.share&&p.steps.every(s=>s.method==='GET'))).map(p=>({
   id:agentId(p),app:p.id,service:name(p),name:p.propose?'prepare':'run',scope:agentId(p),
   proposal:!!p.propose,...(p.journey?{journey:p.journey}:{}),title:p.propose?'Propose '+p.steps.at(-1).method+' · '+p.title:p.title,path:'',flow:true,
@@ -71,7 +71,7 @@ export function workflows({revel,db,read,log,auth,records,gate,destinations,canW
     const {principal:p,idempotencyKey}=context
     const post=step.method!=='GET',id=post?writeId(plan):readId(plan)
     const active=()=>(plan.draft==='sandbox'||destinations.allows(request.url))&&(!post||plan.draft==='sandbox'||canWrite())&&pending(plan.id)===plan&&(p.agentId===owner?permits(p,id,post?'write':'read'):!post&&plan.share&&allowed(p,id))
-    check(active())
+    check(active()&&shareable(plan))
     if(plan.draft==='sandbox'){
       const simulated=post?{reference:'SIM-'+idempotencyKey.slice(0,8),quantity:request.body.quantity,status:'Simulated'}:
         {productId:request.values.sku,name:request.values.sku==='BAG-10'?'Canvas bag':'Travel mug',stock:18}
@@ -195,6 +195,7 @@ export function workflows({revel,db,read,log,auth,records,gate,destinations,canW
         check(plan.write?plan.propose&&!plan.share:plan.share&&!plan.propose,'Only shared reads and owner-reviewed proposals are supported.')
         return plan
       })
+      check(next.every(shareable),'Use individual Revel sign-in for account access.')
       const selected=next.map(p=>p.journey&&plans().find(old=>old.draft===p.draft&&old.journey===p.journey&&old.share&&
         !old.write&&old.base===p.base&&digest(old.steps)===digest(p.steps))||p)
       const added=next.filter(p=>selected.includes(p))
@@ -217,6 +218,7 @@ export function workflows({revel,db,read,log,auth,records,gate,destinations,canW
       const draft=body.draft==='sandbox'?sandbox:read('drafts',[]).find(d=>d.id===body.draft)
       check(plans().length<32&&body.pin===current().pin&&draft,'Check the selected application and refresh the workflow list')
       const plan=planFlow(draft,body)
+      check(shareable(plan),'Use individual Revel sign-in for account access.')
       if(draft===sandbox)check(plan.base===sandbox.base&&!plan.share)
       else {gate();destinations.requireOrigin(plan.base)}
       auth.requireProof(body)
@@ -303,7 +305,7 @@ export function workflows({revel,db,read,log,auth,records,gate,destinations,canW
   async function sharedReads(){
     const result=[]
     for(const plan of plans()){
-      if(personal(plan.journey)||!plan.share||plan.write||plan.draft==='sandbox'||!destinations.allows(plan.base))continue
+      if(!shareable(plan)||personal(plan.journey)||!plan.share||plan.write||plan.draft==='sandbox'||!destinations.allows(plan.base))continue
       const credential=plan.auth==='none'?null:await unseal(plan,keyFile,read('flowsecrets',{})[plan.id])
       result.push({plan,credential})
     }
@@ -334,7 +336,7 @@ function readDefinition(plan,call){
 
 // Only the explicitly shared GET projection crosses the workspace boundary.
 export function sharedRead({plan,credential},guard,valid,send=sendJSON){
-  check(!personal(plan.journey)&&plan.share&&!plan.write&&plan.draft!=='sandbox'&&plan.steps.every(s=>s.method==='GET'))
+  check(shareable(plan)&&!personal(plan.journey)&&plan.share&&!plan.write&&plan.draft!=='sandbox'&&plan.steps.every(s=>s.method==='GET'))
   const {capabilities,rules}=readDefinition(plan,async(_,step,request,ctx)=>{
     const headers={}
     if(step.auth!=='none'){

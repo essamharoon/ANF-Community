@@ -124,7 +124,7 @@ export function mountMcp(app,{revel,origin,agent,current,allows,healthy,proofs,s
     res.cookie(cookie,browser,{httpOnly:true,sameSite:'lax',secure:origin.startsWith('https:'),maxAge:300000,path:'/'})
     page(res,nonce,callback,'<label>Scoped ANF agent key<input type="password" name="key" required autocomplete="off" placeholder="anf_…"></label>Use the key from AI agents. Never enter your console owner key.<button>Review access</button>')
   })
-  app.post('/oauth/authorize',form,(req,res)=>{
+  app.post('/oauth/authorize',form,async(req,res)=>{
     const {nonce,key,approve}=req.body||{}
     const flow=typeof nonce==='string'&&read(pending,nonce)
     const browser=req.headers.cookie?.split(/; */).find(c=>c.startsWith(cookie+'='))?.slice(cookie.length+1)
@@ -141,15 +141,22 @@ export function mountMcp(app,{revel,origin,agent,current,allows,healthy,proofs,s
       return page(res,next,flow.callback,`<strong>${escape(a.name)}</strong> · expires ${new Date(a.expires).toISOString()}
         <p>Reads return selected fields using the configured API access. Proposals only create drafts in ANF. The owner must review and approve each write.</p>
         <ul>${available.map(r=>'<li>'+escape(r.title)+' · '+escape(r.id)+'</li>').join('')}</ul>
-        ${privateTools.length?'<p>Link your own Revel account to share the listed personal summaries with this client. Revel’s me:read permission also covers profile, email, memberships and financial records. ANF only requests the selected summaries. Purchases and changes stay in Revel.</p><button name="approve" value="link">Allow listed tools and sign in to Revel</button>':''}
+        ${privateTools.length?'<p>Link your own Revel account to share the listed personal summaries with this client. Revel calls this permission me:read. ANF requires a provider policy restricting that grant to approved dashboards. ANF requests only the selected summaries. Purchases and changes stay in Revel.</p><button name="approve" value="link">Allow listed tools and sign in to Revel</button>':''}
         ${ordinary.length?'<button name="approve" value="yes">'+(privateTools.length?'Continue without personal tools':available.some(r=>r.proposal)?'Allow listed tools':'Allow read access')+'</button>':''}`,!!privateTools.length)
     }
     if(JSON.stringify(ids)!==JSON.stringify(flow.ids))return invalid(res)
     if(approve==='link'&&privateTools.length){
       const verifier=random()
-      const state=put(linking,{...flow,verifier})
+      const keys=[...new Set(privateTools.map(r=>personal(r.journey).key))]
+      const state=put(linking,{...flow,verifier,keys})
       if(!state)return res.sendStatus(503)
-      return res.redirect(303,revel.authorize(state,hash(verifier,'base64url')))
+      const valid=()=>flow.expires>Date.now()&&healthy()&&JSON.stringify(ids)===JSON.stringify(routes(digest).map(r=>r.id))
+      try{
+        const target=await revel.authorize(state,hash(verifier,'base64url'),valid,keys)
+        if(valid())return res.redirect(303,target)
+      }catch{/* fail closed without leaking provider responses */}
+      linking.delete(hash(state))
+      return res.status(403).send('Revel has not confirmed this installation. Check Revel OAuth in AI Connect.')
     }
     if(approve!=='yes'||!ordinary.length)return invalid(res)
     return issue(res,flow,ordinary)
@@ -165,7 +172,7 @@ export function mountMcp(app,{revel,origin,agent,current,allows,healthy,proofs,s
     if(error!==undefined||typeof code!=='string'||!code||code.length>2048||
         (iss!==undefined&&iss!=='https://revel-api.eh4.me')||!valid())return invalid(res)
     try{
-      const fan=await revel.exchange(code,flow.verifier,valid)
+      const fan=await revel.exchange(code,flow.verifier,valid,flow.keys)
       if(!valid()||!revel.active(fan))return invalid(res)
       return issue(res,flow,flow.ids,fan)
     }catch{return invalid(res,'revel_link_failed')}
