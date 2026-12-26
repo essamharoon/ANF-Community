@@ -1,5 +1,5 @@
 // One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
-export const uri='ui://anf/journeys-v3.html'
+export const uri='ui://anf/journeys-v4.html'
 export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
   _meta:{'openai/widgetCSP':{connect_domains:[],resource_domains:['https://revel-api.eh4.me']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:['https://revel-api.eh4.me']}}}}
 export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}
@@ -213,7 +213,9 @@ function mount(){
 }
 export const html=`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>
-*{box-sizing:border-box}body{color-scheme:light dark;margin:0;padding:14px;font:15px/1.45 system-ui;color:light-dark(#132f2a,#edf9f4)}
+*{box-sizing:border-box}body{color-scheme:light dark;margin:0;padding:0;font:15px/1.45 system-ui;color:light-dark(#132f2a,#edf9f4)}
+/* Keep the outer inset inside the embed even when the host resets body spacing. */
+.journey{padding:16px;display:flow-root}
 header{font-size:19px;font-weight:680}main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
 article{min-width:0;grid-template-columns:minmax(0,1fr);border-radius:18px;padding:18px;border:1px solid #71978c66;display:grid;gap:9px;overflow-wrap:anywhere;background:#71a8930b}
 h2{font-size:17px;margin:0}small,p{opacity:.8}form,.stepper{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:10px}
@@ -224,5 +226,5 @@ main>button{justify-self:start}.cover{display:block;width:100%;max-height:310px;
 article>*{min-width:0;max-width:100%}.tier{border-top:1px dashed #71978c80;padding-top:12px;font-size:17px}
 .stepper{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center;font-variant-numeric:tabular-nums}
 article button{min-height:44px}article button.primary{font-size:16px}h2{font-size:clamp(18px,3vw,22px);line-height:1.22;text-wrap:balance}
-@media(max-width:420px){body{padding:8px}article{padding:12px}form,.stepper{gap:6px}}
-[hidden]{display:none}</style><body dir="auto"><header>ANF</header><form hidden><input required maxlength="160" aria-label="Event name" placeholder="Event or team name"><button class="primary">Search</button></form><p id="info" role="status"></p><main></main><script>(${mount.toString()})()</script></body></html>`
+@media(max-width:420px){.journey{padding:12px}article{padding:12px}form,.stepper{gap:6px}}
+[hidden]{display:none}</style><body dir="auto"><div class="journey"><header>ANF</header><form hidden><input required maxlength="160" aria-label="Event name" placeholder="Event or team name"><button class="primary">Search</button></form><p id="info" role="status"></p><main></main></div><script>(${mount.toString()})()</script></body></html>`
