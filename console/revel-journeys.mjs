@@ -26,7 +26,7 @@ export const descriptions={
   search:'Find public Revel events by name or part of a name. Show dates, venues and event links. Ask the fan to choose among multiple matches.',
   details:'Find a public event by name and check its address, dates, ticket requirement, waitlist and RSVP deadline. Open the event for attendance decisions.',
   organizations:'Find public Revel organizations by name and open the matching organization search in Revel.',
-  tickets:'Find ticket prices by event name. If several events match, ask the fan to narrow the search. Use the embedded ticket picker. Never automate a browser or claim a reservation without provider confirmation.',
+  tickets:'Find ticket prices by event name. If several events match, ask the fan to narrow the search. Use the embedded ticket picker only. Do not generate a separate preview, table or quantity control. Respect the per-person limit. A picker is not a reservation. Never automate a browser or claim a reservation without provider confirmation.',
   services:'Open Revel registration, login, profile, settings, security, privacy, invoices, memberships, connected apps, tickets, cancellations, passes, RSVPs, invitations or organizations. Give the fan the relevant link. Never request passwords or payment details.'
 }
 const groups=[
@@ -85,9 +85,14 @@ export function buildJourney(draft,item,destination,linked=false){
 const slug=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(x)
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const normal=x=>x.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim()
+function artwork(e){
+  const path=e.cover_art||e.cover_art_social_url
+  return typeof path==='string'&&/^\/media\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:png|jpg|jpeg|webp)$/i.test(path)?base+path:undefined
+}
+const limit=n=>Number.isSafeInteger(n)&&n>0?n:undefined
 function event(e){
   if(e?.visibility!=='public'||!uuid.test(e.id)||typeof e.name!=='string'||!slug(e.slug)||!slug(e.organization?.slug))return []
-  return [{id:e.id,name:e.name,start:e.start,timezone:e.timezone,venue:e.venue?.name,city:e.city?.name,
+  return [{image:artwork(e),limit:limit(e.max_tickets_per_user),id:e.id,name:e.name,start:e.start,timezone:e.timezone,venue:e.venue?.name,city:e.city?.name,
     is_full:e.is_full,open:site+'/events/'+e.organization.slug+'/'+e.slug}]
 }
 function organization(row){
@@ -131,6 +136,11 @@ export async function runJourney(plan,step,request,send){
       if(exact.length===1)rows=exact
     }
     const result=projectResult({results:rows},step)
+    if(!org)for(const row of result.rows){
+      const meta=found.get(row.id)
+      if(meta?.image)row.image=meta.image
+      if(meta?.limit)row.limit=meta.limit
+    }
     result.truncated ||= more
     if(org)return {...result,kind:'organizations',message:rows.length?'Open Revel to view membership options.':'No matching organization.'}
     result.kind='events'
@@ -141,13 +151,21 @@ export async function runJourney(plan,step,request,send){
   if(step.path===details&&plan.journey==='details'){
     const data=await send(url)
     check(data?.id===request.event.id&&data.visibility==='public','Event changed. Search again.')
-    return handoff(projectResult({...data,open:request.event.open},step),request.event.open)
+    const result=projectResult({...data,open:request.event.open},step)
+    if(result.rows[0]&&artwork(data))result.rows[0].image=artwork(data)
+    return handoff(result,request.event.open)
   }
   check(step.path===tiers&&plan.journey==='tickets')
   const data=await send(url)
   check(Array.isArray(data),'Unexpected Revel ticket tiers.')
   const result=projectResult(data.map(row=>({...row,event:request.event.name,open:request.event.open})),step)
-  result.message='Select a quantity to see the subtotal. Availability is checked at reservation time.'
+  for(const [i,row] of result.rows.entries()){
+    const caps=[request.event.limit,limit(data[i]?.max_tickets_per_user)].filter(Boolean)
+    if(caps.length)row.limit=Math.min(...caps)
+    if(request.event.image)row.image=request.event.image
+    for(const key of ['start','venue','city'])if(request.event[key])row[key]=request.event[key]
+  }
+  result.message='Use the ticket picker below. Availability is checked at review.'
   result.open=request.event.open
   return handoff(result,result.open)
 }

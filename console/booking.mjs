@@ -12,7 +12,8 @@ export const bookingActions={quote:'anf_quote_free',confirm:'anf_confirm_free'}
 export const bookingTools=Object.entries(bookingActions).map(([kind,name])=>({
   name,description:kind==='quote'?'Review a free ticket selection':'Confirm the displayed free reservation once',
   annotations:{readOnlyHint:kind==='quote',destructiveHint:false,openWorldHint:true,idempotentHint:false},
-  _meta:{ui:{visibility:['app']},'openai/visibility':'private',securitySchemes:[{type:'oauth2',scopes:['anf.read',scope]}]},
+  securitySchemes:[{type:'oauth2',scopes:['anf.read',scope]}],
+  _meta:{'openai/widgetAccessible':true,ui:{visibility:['app']},'openai/visibility':'private',securitySchemes:[{type:'oauth2',scopes:['anf.read',scope]}]},
   inputSchema:{type:'object',additionalProperties:false,required:kind==='quote'?Object.keys(fields):['confirmation'],
     properties:kind==='quote'?Object.fromEntries(Object.keys(fields).map(k=>[k,{type:'string'}])):{confirmation:{type:'string'}}}
 }))

@@ -300,8 +300,9 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
       if(list.error)throw Error('Discovery unavailable')
       const items=visible().filter(r=>list.items.some(c=>c.id===r.id&&c.effect==='read'))
       const tools=items.map(tool)
-      if(canRequestBooking()&&items.some(r=>r.journey==='tickets'))tools.push(accessTool)
-      if(canBook()&&eligible(agent(session.digest),items))tools.push(...bookingTools)
+      // Hosts can cache descriptors across consent upgrades. Only execution grants access.
+      if(canRequestBooking()&&items.some(r=>r.journey==='tickets'))tools.push(accessTool,...bookingTools)
+      else if(canBook()&&eligible(agent(session.digest),items))tools.push(...bookingTools)
       return {tools}
     })
     server.setRequestHandler(CallToolRequestSchema,async({params})=>{
@@ -313,7 +314,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
       if(canBook()&&bookingTools.some(t=>t.name===params.name)){
         if(params.name===bookingActions.quote){
           const a=params.arguments
-          if(!a||!session.offers?.some(o=>o.until>Date.now()&&o.event===a.event&&o.tier===a.tier&&o.currency===a.currency))
+          if(!a||!session.offers?.some(o=>o.until>Date.now()&&o.event===a.event&&o.tier===a.tier&&o.currency===a.currency&&Number(a.quantity)<=o.limit))
             return {isError:true,content:[{type:'text',text:'Refresh ticket options before reviewing.'}]}
         }
         return reserve({fan:session.fan,agentId:bookingAgent,valid:canBook},params.name,params.arguments)
@@ -337,7 +338,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
         if(canBook()){
           if(route.journey==='tickets')session.offers=result.rows.slice(0,50)
             .filter(r=>r.can_purchase===true&&r.price_type==='fixed'&&/^0+(\.0+)?$/.test(String(r.price)))
-            .map(r=>({event:r.event,tier:r.name,currency:r.currency,until:Date.now()+120000}))
+            .map(r=>({event:r.event,tier:r.name,currency:r.currency,limit:r.limit??6,until:Date.now()+120000}))
           Object.assign(actions,bookingActions)
         }else if(canRequestBooking())actions.access=accessTool.name
         const lines=result.rows.map(row=>Object.entries(row).map(([k,v])=>k+' · '+String(v).replace(/[\r\n]+/g,' ')).join(' | '))
