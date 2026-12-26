@@ -62,6 +62,8 @@ The console currently accepts **1, 7 or 30 days**. The form defaults to 7. Befor
 | `ANF_REVEL` | Off, manual recipe `0` | `1` enables the optional legacy demonstration adapter. Generic OpenAPI import requires no provider flag. |
 | `ANF_DIRECTORY_DEMO` | Off | `1` enables the optional directory demo when the demonstration adapter is also enabled. Leave off for normal integrations. |
 
+For the [Revel deployment sequence](REVEL-ACCESS.md#rollout-order), configure provider approval before enabling personal tools on the console. The legacy demo switch does not configure fan authorization.
+
 ## Releases and optional updater
 
 Automatic checks read GitHub release metadata. Installation needs owner approval. Follow the [update and rollback guide](UPDATES.md) before pairing an updater.

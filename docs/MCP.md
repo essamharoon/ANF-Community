@@ -62,7 +62,7 @@ For [Revel journeys](AI-CONNECT.md), hosts supporting MCP Apps can render cards 
 
 ## Deployment and troubleshooting
 
-No additional environment variables, database migrations or adapter services are needed. [ANF_CONSOLE_ORIGIN](ENVIRONMENT.md) supplies the exact issuer, resource base and consent origin. Forward the following paths unchanged to the **console**, preserving Authorization, Origin and content negotiation headers. Avoid proxy sign-in redirects, body logging, query logging and caching on these routes.
+Basic MCP setup needs no extra adapter. [Personal Revel tools](REVEL-ACCESS.md) require provider-side enforcement, a reviewed client ID and matching access mode. [ANF_CONSOLE_ORIGIN](ENVIRONMENT.md) supplies the exact issuer, resource base and consent origin. Forward the following paths unchanged to the **console**, preserving Authorization, Origin and content negotiation headers. Avoid proxy sign-in redirects, body logging, query logging and caching on these routes.
 
 | Path | Expected behavior |
 | --- | --- |
