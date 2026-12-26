@@ -83,6 +83,8 @@ function mount(){
     change(0)
     if(!Number(row.price)&&actions.quote&&actions.confirm){
       button(card,'Review free reservation',()=>call(actions.quote,{event:row.event,tier:row.name,quantity:String(n),currency:row.currency}),'primary')
+    }else if(!Number(row.price)&&actions.access){
+      button(card,'Connect for free reservations',()=>call(actions.access),'primary')
     }else add(card,'small',Number(row.price)?'Estimate only. Paid checkout is unavailable here.':'Read-only access. No tickets reserved.')
   }
   function render(data){
@@ -166,6 +168,16 @@ function mount(){
     if(d.id===1&&d.result)notify('ui/notifications/initialized',{})
     if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)render(d.params)
     if(waiting&&d.id===waiting){
+      if(!committing&&actions.access&&d.result?._meta?.['mcp/www_authenticate']){
+        waiting=0
+        info.textContent='Approve booking access in ANF and Revel, then refresh ticket options. Nothing reserved.'
+        return
+      }
+      if(!committing&&actions.access&&!d.error&&!d.result?.isError&&d.result?.content?.[0]?.text&&!d.result?.structuredContent){
+        waiting=0
+        info.textContent=d.result.content[0].text
+        return
+      }
       if(d.error||d.result?.isError||!d.result?.structuredContent)return failed()
       waiting=0
       committing=false

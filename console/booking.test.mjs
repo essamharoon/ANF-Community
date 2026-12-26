@@ -99,6 +99,14 @@ test('Embedded selection → review → confirmation → receipt uses host tool 
   assert.ok(find('ABC'))
   assert.equal(messages.filter(m=>m.method==='tools/call').length,2)
   assert.ok(!messages.some(m=>m.method==='ui/open-link'))
+  const access={access:'anf_booking_access'}
+  emit({method:'ui/notifications/tool-result',params:{structuredContent:{result},_meta:presentation({journey:'tickets'},result,access)}})
+  assert.ok(!find('Review free reservation'))
+  find('Connect for free reservations').onclick()
+  assert.equal(messages.at(-1).params.name,access.access)
+  emit({id:messages.at(-1).id,result:{isError:true,_meta:{'mcp/www_authenticate':['Bearer']}}})
+  assert.match(info.textContent,/Nothing reserved/)
+  assert.ok(!find('Confirm free reservation'))
   const other={presentation:{columns:['city']},rows:[{city:'Riyadh',unselected:'hidden'}]}
   emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:other},_meta:presentation({title:'Locations'},other,{})}})
   assert.ok(find('Riyadh')&&!find('hidden'))
@@ -131,13 +139,47 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
   const base='http://127.0.0.1:'+server.address().port
   const verifier=randomBytes(32).toString('base64url')
   const profile={client_id:'anf-chatgpt',redirect_uri:'https://chatgpt.com/connector_platform_oauth_redirect',resource:origin+'/mcp'}
-  const start=await fetch(base+'/oauth/authorize?'+new URLSearchParams({...profile,state:'state',response_type:'code',
-    scope:'anf.read anf.book',code_challenge_method:'S256',code_challenge:hash(verifier,'base64url')}))
-  assert.equal(start.status,200,await start.clone().text())
-  const headers={origin,cookie:start.headers.get('set-cookie').split(';')[0]}
-  const post=(path,data)=>fetch(base+path,{headers,method:'POST',body:new URLSearchParams(data),redirect:'manual'})
-  const nonce=s=>s.match(/name="nonce" value="([^"]+)"/)[1]
-  const review=await (await post('/oauth/authorize',{nonce:nonce(await start.text()),key})).text()
+  async function begin(scope){
+    const start=await fetch(base+'/oauth/authorize?'+new URLSearchParams({...profile,state:'state',response_type:'code',
+      scope,code_challenge_method:'S256',code_challenge:hash(verifier,'base64url')}))
+    assert.equal(start.status,200,await start.clone().text())
+    const headers={origin,cookie:start.headers.get('set-cookie').split(';')[0]}
+    const post=(path,data)=>fetch(base+path,{headers,method:'POST',body:new URLSearchParams(data),redirect:'manual'})
+    const nonce=html=>html.match(/name="nonce" value="([^"]+)"/)[1]
+    const review=await (await post('/oauth/authorize',{nonce:nonce(await start.text()),key})).text()
+    return {headers,post,nonce,review}
+  }
+  async function readOnly(approve){
+    const {review,post,nonce}=await begin('anf.read')
+    assert.doesNotMatch(review,/value="book"/)
+    assert.match(review,/anf_booking_access/)
+    return post('/oauth/authorize',{nonce:nonce(review),approve})
+  }
+  assert.equal((await readOnly('book')).status,400)
+  const redirectRead=await readOnly('yes')
+  const readCode=new URL(redirectRead.headers.get('location')).searchParams.get('code')
+  const readGrant=await (await fetch(base+'/oauth/token',{method:'POST',body:new URLSearchParams({
+    ...profile,code:readCode,code_verifier:verifier,grant_type:'authorization_code'})})).json()
+  assert.equal(readGrant.scope,'anf.read')
+  const reader=new Client({name:'read-test',version:'1'})
+  await reader.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{authorization:'Bearer '+readGrant.access_token}}}))
+  t.after(()=>reader.close())
+  const readTools=(await reader.listTools()).tools
+  assert.equal(readTools.length,2)
+  const access=readTools.find(x=>x.name==='anf_booking_access')
+  assert.deepEqual(access._meta.securitySchemes,[{type:'oauth2',scopes:['anf.read','anf.book']}])
+  const challenge=await reader.callTool({name:access.name,arguments:{}})
+  assert.equal(challenge.isError,true)
+  const bearer=challenge._meta['mcp/www_authenticate'][0]
+  assert.ok(bearer.includes(origin+'/.well-known/oauth-protected-resource/mcp'))
+  assert.match(bearer,/scope="anf.read anf.book", error="insufficient_scope", error_description="/)
+  assert.ok((await reader.callTool({name:actions.quote,arguments:selection})).isError)
+  assert.ok((await reader.callTool({name:actions.confirm,arguments:{confirmation:'invalid'}})).isError)
+  const readResult=await reader.callTool({name:readTools[0].name,arguments:{}})
+  assert.equal(readResult._meta['anf/actions'].access,access.name)
+  assert.equal(readResult._meta['anf/actions'].confirm,undefined)
+  assert.deepEqual(requests,[])
+  const {review,post,nonce,headers}=await begin('anf.book anf.read')
   assert.match(review,/tickets:book/)
   const link=await post('/oauth/authorize',{nonce:nonce(review),approve:'book'})
   const state=new URL(link.headers.get('location')).searchParams.get('state')
@@ -149,8 +191,9 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
   await client.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{authorization:'Bearer '+grant.access_token}}}))
   t.after(()=>client.close())
   const list=(await client.listTools()).tools
-  assert.equal(list.length,4)
+  assert.equal(list.length,5)
   const call=(name,args)=>client.callTool({name,arguments:args})
+  assert.match((await call(access.name,{})).content[0].text,/access is active/)
   assert.ok((await call(actions.quote,selection)).isError)
   await call(list[0].name,{})
   assert.ok((await call(actions.quote,{...selection,event:'Another'})).isError)

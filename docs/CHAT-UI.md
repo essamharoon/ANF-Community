@@ -45,3 +45,9 @@ A trusted host is required. OAuth callback and tool visibility do not prove a ph
 Run `node --test console/*.test.mjs console/test.mjs` and `python -m unittest discover -s integration/revel-booking`. These local tests simulate provider responses and UI messages. Before rollout, verify a real staging consent, revoked access, ambiguous names, changed inventory, concurrent confirmation, payment rejection, timeout recovery and My tickets using a zero-price test event. Validate the native checkout service, transaction rollback, email side effects and displayed receipt against the deployed Revel version. Keep booking disabled until these checks pass.
 
 For rollback, revoke the booking client and grants, clear the agent setting, restore the read client and restart ANF. Remove the middleware and scope registration and restore the original policy. Retain receipts for reconciliation according to your retention policy.
+
+### When ChatGPT connects with read access first
+
+Use the designated agent key and continue without personal tools for the initial read-only session. Ask ChatGPT to check free reservation access or choose **Connect for free reservations** on an eligible free tier. The read-only `anf_booking_access` tool advertises both scopes and returns an MCP insufficient-scope challenge if the grant lacks booking access. It never calls the reservation provider. A supporting client can now start a new OAuth flow for `anf.read anf.book` in either order.
+
+Check the renewed consent screen for **Also allow free reservations after review** and approve only the intended account in Revel. If the option is absent, check the agent permissions and the scopes requested by the client. No read-only grant can book. After consent, reload the tools and request ticket options again before reviewing. A quote is tied to that new session. Confirmation is a separate action.
