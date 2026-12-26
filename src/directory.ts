@@ -7,6 +7,7 @@ import {defineService,setPermissions} from './core.ts'
 const safeText=(s:string)=>!/[\p{C}<>]/u.test(s)&&!contentRisk(s)
 const reserved=/(?:^|\.)(?:local|localhost|internal|invalid|test|example|onion|arpa|lan|home|corp)$/i
 export const listing=manifest.extend({
+  mcpPath:z.enum(['/mcp','/registry/mcp']).optional(),
   languages:z.array(z.string().regex(/^[a-z]{2}$/)).min(1).max(12),
   auth:z.enum(['oauth2','api-key','none']),
   category:z.string().regex(/^[a-z][a-z0-9-]{1,39}$/),
@@ -15,6 +16,7 @@ export const listing=manifest.extend({
   !/(?:^|\.)example\.(com|org|net)$/.test(m.domain)&&
   URL.canParse('https://'+m.domain)&&new URL('https://'+m.domain).hostname===m.domain&&safeText(m.name)&&
   new Set(m.services.map(s=>s.id)).size===m.services.length&&
+  (m.mcpPath!=='/registry/mcp'||(m.auth==='none'&&m.services.every(s=>s.effect==='read')))&&
   m.services.length<=20&&m.services.every(s=>!s.ui&&[s.en,s.ar,...s.keywords].every(safeText)&&
     (s.effect==='read'?!s.approval:s.approval&&s.delegation)),
   'Use a public domain, unique services, plain labels and protected writes')
@@ -119,7 +121,7 @@ export class ServiceDirectory {
               if(q.effect!=='*'&&q.effect!==s.effect)continue
               const rank=q.query==='*'?1:score(tokens,[p.name,p.domain,p.category,s.id,s.ar,s.en,...s.keywords].join(' '))
               if(rank)hits.push({rank,item:{
-                name:p.name,domain:p.domain,category:p.category,endpoint:'https://'+p.domain+'/mcp',
+                name:p.name,domain:p.domain,category:p.category,endpoint:'https://'+p.domain+(p.mcpPath??'/mcp'),
                 verification:'dns-txt',protocol:p.protocol,auth:p.auth,countries:p.countries,languages:p.languages,
                 verifiedAt:row.verified!,expiresAt:row.expires!,id:s.id,en:s.en,ar:s.ar,
                 effect:s.effect,approval:s.approval,delegation:s.delegation}})

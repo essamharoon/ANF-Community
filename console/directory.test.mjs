@@ -13,8 +13,8 @@ const provider={name:'Railway',version:1,domain:'rail.anf-demo.org',protocol:'mc
 test('DNS review, durable private and public records, MCP, withdrawal and session boundaries',async t=>{
   const dir=mkdtempSync(tmpdir()+'/anf-reg-'),key=randomUUID(),owner=createHash('sha256').update(key).digest('hex')
   let records=[],instance,host,server,cookie
-  async function start(){
-    instance=consoleApp({dir,owner,resolveTxt:async h=>{assert.equal(h,'_anf.rail.anf-demo.org');return records}})
+  async function start(directoryA2a=false){
+    instance=consoleApp({dir,owner,directoryA2a,resolveTxt:async h=>{assert.equal(h,'_anf.rail.anf-demo.org');return records}})
     server=instance.app.listen(0,'127.0.0.1');await once(server,'listening')
     host='http://127.0.0.1:'+server.address().port
     cookie=''
@@ -37,6 +37,23 @@ test('DNS review, durable private and public records, MCP, withdrawal and sessio
   const data=await (await fetch(host+'/.well-known/anf.json')).json()
   assert.equal(data.mcp,origin+'/registry/mcp')
   const catalog=async()=>JSON.stringify(await (await fetch(host+'/.well-known/ard.json')).json())
+  const cardPath='/.well-known/agent-card.json'
+  assert.equal((await fetch(host+cardPath)).status,401)
+  stop();await start(true)
+  await admin('login',{key})
+  const card=await (await fetch(host+cardPath)).json()
+  assert.deepEqual(card.skills.map(x=>x.id),['directory.search'])
+  assert.equal(card.supportedInterfaces[0].url,origin+'/registry/a2a')
+  const rpc=part=>({jsonrpc:'2.0',id:1,method:'SendMessage',params:{
+    message:{role:'ROLE_USER',messageId:randomUUID(),parts:[part]}}})
+  const ask=async part=>{
+    const reply=await send('/registry/a2a',rpc(part),{'A2A-Version':'1.0'})
+    assert.ok(reply.result?.message,JSON.stringify(reply))
+    return reply.result.message.parts[0].data
+  }
+  await send('/registry/a2a',rpc({text:'*'}),{cookie},400)
+  await send('/registry/a2a',{...rpc({text:'*'}),method:'GetTask'},{},400)
+  assert.equal((await ask({data:{query:'*',capability:'rail.find'}})).error,'invalid_query')
   const a=await admin('registrystart',{record:provider})
   assert.equal((await search()).total,0)
   await admin('registrypublish',{id:a.id,confirm:true},400)
@@ -46,14 +63,19 @@ test('DNS review, durable private and public records, MCP, withdrawal and sessio
   assert.ok(!(await catalog()).includes(provider.domain))
   assert.equal((await admin('registrysearch',{query:'قطار'})).result.total,1)
   await admin('registrypublish',{id:a.id,confirm:true},400)
+  assert.equal((await ask({text:'*'})).result.total,0)
+  await admin('registrystart',{record:{...provider,mcpPath:'/unreviewed'}},400)
+  await admin('registrystart',{record:{...provider,mcpPath:'/registry/mcp'}},400)
   const b=await admin('registrystart',{record:{...provider,visibility:'public'}})
   await admin('registrypublish',{id:b.id,confirm:true},400)
   records=[[b.txt.slice(0,4),b.txt.slice(4)]]
   await admin('registrypublish',{id:b.id,confirm:true})
-  stop();await start()
+  stop();await start(true)
   assert.ok((await catalog()).includes(provider.domain))
   const results=await search({query:'find trainS',language:'ar',country:'SA'})
   assert.equal(results.total,1)
+  assert.deepEqual((await ask({text:'قطار'})).result,results)
+  assert.deepEqual((await ask({data:{query:'trains',country:'SA'}})).result,results)
   assert.equal(results.items[0].endpoint,'https://rail.anf-demo.org/mcp')
   assert.equal(results.items[0].verification,'dns-txt')
   assert.ok(!JSON.stringify(results).includes(b.id))
@@ -67,7 +89,13 @@ test('DNS review, durable private and public records, MCP, withdrawal and sessio
     await admin('login',{key})
     await admin('registryremove',{id:b.id})
     assert.equal((await call()).structuredContent.total,0)
+    assert.equal((await ask({text:'*'})).result.total,0)
     assert.ok(!(await catalog()).includes(provider.domain))
+    const c=await admin('registrystart',{record:{...provider,auth:'none',mcpPath:'/registry/mcp',visibility:'public'}})
+    records=[[c.txt]]
+    await admin('registrypublish',{id:c.id,confirm:true})
+    assert.equal((await ask({text:'*'})).result.items[0].endpoint,'https://rail.anf-demo.org/registry/mcp')
+    assert.ok((await catalog()).includes('https://rail.anf-demo.org/registry/mcp'))
   }finally{await client.close()}
 })
 test('new workspaces hide the operator example and managed publication needs MFA',async t=>{
@@ -85,9 +113,18 @@ test('new workspaces hide the operator example and managed publication needs MFA
 })
 test('the optional Revel example matches customer keywords and exposes only its website',async t=>{
   const dir=mkdtempSync(tmpdir()+'/anf-reg-'),owner=createHash('sha256').update(randomUUID()).digest('hex')
-  const s=consoleApp({dir,owner,revelEnabled:true,directoryDemo:true})
+  const s=consoleApp({dir,owner,revelEnabled:true,directoryDemo:true,directoryA2a:true})
   const server=s.app.listen(0,'127.0.0.1');await once(server,'listening')
   t.after(()=>{server.close();s.close();rmSync(dir,{recursive:true,force:true})})
+  const host='http://127.0.0.1:'+server.address().port
+  const get=async path=>(await fetch(host+path)).json()
+  const cards=(await get('/.well-known/ai-catalog.json')).entries.filter(e=>e.type==='application/a2a-agent-card+json')
+  assert.equal(cards.length,2)
+  for(const prefix of ['','/demo']){
+    const path=prefix+'/.well-known/agent-card.json'
+    assert.ok(cards.some(c=>c.url===origin+path))
+    assert.equal((await get(path)).supportedInterfaces[0].url,origin+(prefix||'/registry')+'/a2a')
+  }
   for(const query of ['tickets','تذاكر','matches']){
     const res=await fetch('http://127.0.0.1:'+server.address().port+'/registry/v1/search',{method:'POST',
       headers:{'content-type':'application/json'},body:JSON.stringify({query,country:'SA'})})

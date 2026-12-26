@@ -28,7 +28,7 @@ export function previewService(){
       }}]))}),Object.fromEntries(scenarios.map(([name])=>[name,{scopes:['preview:read']}])))
 }
 const approvedDigest='bff9949c02ae4effb75dc786b49f275fd87e1631695b7304ea008db1390aa6fb'
-export function mountShowcase(app:Express,origin:string,quota:Quota,audit:AuditSink){
+export function mountShowcase(app:Express,origin:string,quota:Quota,audit:AuditSink,cardPrefix=''){
   const token=randomUUID()
   const runtime=run({services:[previewService()],approvedDigest,quota,audit,
     identity:{async verify(key){return key===token?{agentId:'sample-guest',tenantId:'isolated-examples',scopes:['preview:read']}:null}},
@@ -56,7 +56,7 @@ export function mountShowcase(app:Express,origin:string,quota:Quota,audit:AuditS
   }
   const body=express.json({limit:8192,inflate:false})
   const allowed=async()=>new Set((await runtime.discover(token)).map(x=>x.id))
-  app.use('/.well-known/agent-card.json',agentCardHandler({agentCardProvider:async()=>{
+  app.use(cardPrefix+'/.well-known/agent-card.json',agentCardHandler({agentCardProvider:async()=>{
     const visible=await allowed()
     return {...card,skills:card.skills.filter(s=>visible.has(s.id))}
   },cache:{maxAge:0}}))

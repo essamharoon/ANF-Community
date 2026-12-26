@@ -60,6 +60,7 @@ The console currently accepts **1, 7 or 30 days**. The form defaults to 7. Befor
 | `ANF_REVEL_MODE` | Default and synced console, `verified` | `public` disables personal linking. `verified` requires provider approval. `private` also requires the provider to pin the client ID. Public events stay available in every mode. |
 | `ANF_REVEL_CLIENT_ID` | Empty by default | Use the reviewed manual public client ID. The [Revel access policy](REVEL-ACCESS.md) must confirm the exact callback and mode. |
 | `ANF_REVEL` | Off, manual recipe `0` | `1` enables the optional legacy demonstration adapter. Generic OpenAPI import requires no provider flag. |
+| `ANF_DIRECTORY_A2A` | Off | Set to `1` to expose the [public read-only A2A directory](COMMUNITY-ROADMAP.md#public-directory-adapter) on the console. |
 | `ANF_DIRECTORY_DEMO` | Off | `1` enables the optional directory demo when the demonstration adapter is also enabled. Leave off for normal integrations. |
 
 For the [Revel deployment sequence](REVEL-ACCESS.md#rollout-order), configure provider approval before enabling personal tools on the console. The legacy demo switch does not configure fan authorization.
