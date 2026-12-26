@@ -32,30 +32,30 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified',owner
   const redirect_uri=origin+callbackPath
   const active=grant=>enabled&&ownerReady()&&!!grant?.token&&grant.expires>Date.now()
   const installation={client:client_id,callback:redirect_uri}
-  async function approved(valid,keys=[]){
+  async function approved(valid,keys=[],booking=false){
     if(!enabled||!ownerReady()||!valid())return false
     const url=new URL(api+'/api/anf/access')
     url.searchParams.set('client',client_id)
     const decision=await send(url,{method:'GET',headers:{},active:valid})
     const list=decision?.dashboards
     // Accept only a bounded provider policy. A v1 approval did not bind data access.
-    return ownerReady()&&valid()&&permitsAccess(mode,installation,decision)&&Array.isArray(list)&&
+    return (!booking||decision?.freeBooking===true&&decision.allowed===true)&&ownerReady()&&valid()&&permitsAccess(mode,installation,decision)&&Array.isArray(list)&&
       list.length>0&&list.length<=dashboards.length&&new Set(list).size===list.length&&
       list.every(k=>dashboards.some(d=>d.key===k))&&keys.every(k=>list.includes(k))
   }
-  async function authorize(state,code_challenge,valid,keys){
-    check(Array.isArray(keys)&&keys.length&&await approved(valid,keys))
-    return consent+'?'+new URLSearchParams({client_id,redirect_uri,state,response_type:'code',scope:'me:read',
+  async function authorize(state,code_challenge,valid,keys,booking=false){
+    check(Array.isArray(keys)&&keys.length&&await approved(valid,keys,booking))
+    return consent+'?'+new URLSearchParams({client_id,redirect_uri,state,response_type:'code',scope:booking?'me:read tickets:book':'me:read',
       resource:api,code_challenge,code_challenge_method:'S256'})
   }
-  async function exchange(code,code_verifier,valid,keys){
-    check(Array.isArray(keys)&&keys.length&&await approved(valid,keys))
+  async function exchange(code,code_verifier,valid,keys,booking=false){
+    check(Array.isArray(keys)&&keys.length&&await approved(valid,keys,booking))
     const now=Date.now()
     const data=await send(new URL(api+'/o/token'),{method:'POST',active:valid,headers:{},
       form:new URLSearchParams({client_id,redirect_uri,code,code_verifier,grant_type:'authorization_code'})})
     check(ownerReady()&&valid()&&typeof data.access_token==='string'&&/^[A-Za-z0-9._~+/-]{1,4096}=*$/.test(data.access_token)&&
-      /^Bearer$/i.test(data.token_type)&&data.scope==='me:read'&&Number.isSafeInteger(data.expires_in)&&data.expires_in>0)
-    return {keys:[...keys],token:data.access_token,expires:now+1000*Math.min(3600,data.expires_in)}
+      /^Bearer$/i.test(data.token_type)&&(booking?['me:read tickets:book','tickets:book me:read'].includes(data.scope):data.scope==='me:read')&&Number.isSafeInteger(data.expires_in)&&data.expires_in>0)
+    return {booking,keys:[...keys],token:data.access_token,expires:now+1000*Math.min(3600,data.expires_in)}
   }
   async function read(plan,step,owner,allowed){
     const d=personal(plan.journey)
@@ -88,5 +88,18 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified',owner
     }
     return {provider,configured:enabled,callback:redirect_uri,mode,verified,requiresMfa:enabled&&!ownerReady()}
   }
-  return {get enabled(){return enabled&&ownerReady()},active,authorize,exchange,read,status}
+  async function reservation(fan,operation,input,valid){
+    const live=()=>valid()&&fan.booking===true&&active(fan)&&fan.keys.includes('tickets')
+    check(['quote','confirm'].includes(operation)&&live()&&await approved(live,['tickets'],true)&&live())
+    const headers={Authorization:'Bearer '+fan.token}
+    const url=new URL(api+'/api/anf/reservations/'+operation)
+    const options={headers,active:live,onDenied:()=>{fan.token=null}}
+    if(operation==='quote'){
+      url.search=new URLSearchParams(input)
+      return send(url,{...options,method:'GET'})
+    }
+    headers['Idempotency-Key']=input.idempotencyKey
+    return send(url,{...options,method:'POST',body:{quote:input.quote}})
+  }
+  return {reservation,get enabled(){return enabled&&ownerReady()},active,authorize,exchange,read,status}
 }

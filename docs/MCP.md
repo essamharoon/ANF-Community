@@ -1,6 +1,6 @@
 # Connect your ANF console to ChatGPT privately
 
-Use this guide for **your own imported API**. ANF serves Streamable HTTP at `/mcp` on the console domain. A private connection exposes only the tools shown at consent and still granted to that agent. These can include published GETs, shared read workflows and draft proposals. No client can approve or dispatch a write, access demo tools or administer the console through MCP.
+Use this guide for **your own imported API**. ANF serves Streamable HTTP at `/mcp` on the console domain. A private connection exposes only the tools shown at consent and still granted to that agent. These can include published GETs, shared read workflows and draft proposals. MCP cannot approve workflow writes, access demo tools or administer the console. A separate, disabled-by-default [free reservation adapter](CHAT-UI.md) supports confirmed reservations for one designated agent.
 
 ## Before you connect
 
@@ -56,7 +56,7 @@ Use the same private console URL ending in `/mcp` with Streamable HTTP, public c
 
 The client must send the same registered callback at authorization and exchange. The console pins the full URI and client ID. The consent screen shows the return URL and exact grants. Tests exercise OAuth with simulated clients. Check your actual client version and workspace settings before rollout.
 
-For [Revel journeys](AI-CONNECT.md), hosts supporting MCP Apps can render cards with search, detail and ticket buttons when those tools are granted. Each lookup runs through the host and the authorized MCP tool. Other hosts receive structured data and readable links. Account changes and checkout open in Revel.
+For [Revel journeys](AI-CONNECT.md), hosts supporting MCP Apps can render cards with search, detail and ticket buttons when those tools are granted. Each lookup runs through the host and the authorized MCP tool. Other hosts receive structured data and readable links. The [embedded view](CHAT-UI.md) supports ticket selection and optional free reservations. Paid checkout and account changes remain outside the component.
 
 [Individual Revel accounts](AI-CONNECT.md#link-individual-revel-accounts) use a second authorization code flow with S256 PKCE, a fixed issuer and API resource, single-use state and the original browser cookie. The Revel token stays in process memory. ANF refresh preserves the same grant without extending its expiry. Personal access lasts up to one hour, ends on restart, and requires reconnecting after expiry or a provider denial. No offline access is requested. Raw REST keys, previews and synchronized gateways cannot use the fan grant.
 
@@ -89,6 +89,6 @@ curl -fsS "$CONSOLE/.well-known/oauth-authorization-server"
 
 ## Security and verification
 
-ANF uses authorization code with S256 PKCE, an approved redirect bound to the code, client-bound refresh tokens, issuer identification, a fixed MCP audience and `anf.read`. The public registration profile alone grants no access. Consent expires after five minutes and a code after one minute. Access tokens last up to 15 minutes. Refresh replaces the previous token pair. ANF checks the underlying agent on each request and invokes through its existing policy and audit runtime. The MCP endpoint rejects console cookies, browser origins and query strings. OAuth tokens cannot authenticate REST requests.
+ANF uses authorization code with S256 PKCE, an approved redirect bound to the code, client-bound refresh tokens, issuer identification, a fixed MCP audience and `anf.read` by default. The optional ChatGPT reservation flow also requires `anf.book`. The public registration profile alone grants no access. Consent expires after five minutes and a code after one minute. Access tokens last up to 15 minutes. Refresh replaces the previous token pair. ANF checks the underlying agent on each request and invokes through its existing policy and audit runtime. The MCP endpoint rejects console cookies, browser origins and query strings. OAuth tokens cannot authenticate REST requests.
 
 Run `node --test console/mcp.test.mjs` after installing dependencies. This uses the official MCP client with a local fixture and simulates the OAuth browser handoff. Run `python integration/importer.py` with Playwright and Chromium for the guided setup. A signed-in ChatGPT connection on your HTTPS deployment is the final acceptance test.

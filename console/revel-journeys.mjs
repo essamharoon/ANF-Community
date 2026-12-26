@@ -26,7 +26,7 @@ export const descriptions={
   search:'Find public Revel events by name or part of a name. Show dates, venues and event links. Ask the fan to choose among multiple matches.',
   details:'Find a public event by name and check its address, dates, ticket requirement, waitlist and RSVP deadline. Open the event for attendance decisions.',
   organizations:'Find public Revel organizations by name and open the matching organization search in Revel.',
-  tickets:'Find ticket prices by event name. If several events match, ask the fan to narrow the search. Open the event in Revel for seats, RSVP, waitlist and checkout. Only Revel confirms a purchase.',
+  tickets:'Find ticket prices by event name. If several events match, ask the fan to narrow the search. Use the embedded ticket picker. Never automate a browser or claim a reservation without provider confirmation.',
   services:'Open Revel registration, login, profile, settings, security, privacy, invoices, memberships, connected apps, tickets, cancellations, passes, RSVPs, invitations or organizations. Give the fan the relevant link. Never request passwords or payment details.'
 }
 const groups=[
@@ -134,7 +134,7 @@ export async function runJourney(plan,step,request,send){
     result.truncated ||= more
     if(org)return {...result,kind:'organizations',message:rows.length?'Open Revel to view membership options.':'No matching organization.'}
     result.kind='events'
-    result.message=!rows.length?'No matching event. Try a shorter name.':rows.length>1||result.truncated?'Choose an event by its full name or open its Revel page.':'Open the event to confirm availability in Revel.'
+    result.message=!rows.length?'No matching event. Try a shorter name.':rows.length>1||result.truncated?'Choose an event by its full name or open its Revel page.':'Select an event to see details or ticket options.'
     return rows.length===1&&!result.truncated?handoff(result,rows[0].open):result
   }
   check(request.event?.id===request.values.event_id)
@@ -147,7 +147,7 @@ export async function runJourney(plan,step,request,send){
   const data=await send(url)
   check(Array.isArray(data),'Unexpected Revel ticket tiers.')
   const result=projectResult(data.map(row=>({...row,event:request.event.name,open:request.event.open})),step)
-  result.message='Public options only. Confirm eligibility, seats and checkout in Revel.'
+  result.message='Select a quantity to see the subtotal. Availability is checked at reservation time.'
   result.open=request.event.open
   return handoff(result,result.open)
 }

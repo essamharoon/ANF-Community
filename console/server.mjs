@@ -1,3 +1,4 @@
+import {reservationEngine} from './booking.mjs'
 import {revelClient} from './revel-access.mjs'
 import {installAssistant} from './assistant.mjs'
 import {mountMcp} from './mcp.mjs'
@@ -235,7 +236,11 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   })
   app.use(stats.record)
   app.use(traffic(proxy))
-  const testMcp=mountMcp(app,{revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
+  const bookingAgent=process.env.ANF_REVEL_FREE_AGENT
+  const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
+    ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
+    audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
+  const testMcp=mountMcp(app,{bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
