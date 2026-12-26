@@ -57,6 +57,8 @@ The console currently accepts **1, 7 or 30 days**. The form defaults to 7. Befor
 | `ANF_PUBLIC_GATEWAY` | Empty | Override the gateway address displayed by the synced console if the generated URL is unsuitable. Use the externally reachable HTTPS origin. This does not create a DNS route. |
 | `ANF_COOLIFY_PROXY` | `auto` | Detect Coolify and retry eligible direct connection timeouts via `coolify-proxy`. Use `off` for direct HTTPS only or a trusted Docker alias. Keep console and gateway aligned. [Routing details](COOLIFY.md#automatic-https-routing). |
 | `ANF_ALLOWED_ORIGINS` | Unset | Comma-separated exact public HTTPS API origins. When set, replaces owner-managed destination approvals with a fixed list. An empty string blocks all destinations. Leave unset for console management. |
+| `ANF_REVEL_MODE` | Default and synced console, `verified` | `public` disables personal linking. `verified` requires provider approval. `private` also requires the provider to pin the client ID. Public events stay available in every mode. |
+| `ANF_REVEL_CLIENT_ID` | Empty by default | Use the reviewed manual public client ID. The [Revel access policy](REVEL-ACCESS.md) must confirm the exact callback and mode. |
 | `ANF_REVEL` | Off, manual recipe `0` | `1` enables the optional legacy demonstration adapter. Generic OpenAPI import requires no provider flag. |
 | `ANF_DIRECTORY_DEMO` | Off | `1` enables the optional directory demo when the demonstration adapter is also enabled. Leave off for normal integrations. |
 

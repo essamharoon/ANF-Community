@@ -163,7 +163,7 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
    const groups=[...new Set(catalog.rows.map(x=>x.group))].sort()
    result.innerHTML=`<section class="panel pad stack">
      <div class="apart"><h2>${e(draft.title)}</h2><span>${catalog.rows.length} operations</span></div>
-     ${catalog.revel?`<p>Search by event name, compare prices and open the chosen event in Revel. Fans sign in and confirm personal actions there. ${catalog.linked?'Select any personal tools below. Each fan must link their own Revel account.':'To enable personal tools, set ANF_REVEL_CLIENT_ID for a Revel public client with me:read and callback '+e(location.origin)+'/oauth/revel/callback.'}</p>
+     ${catalog.revel?`<p>Search by event name, compare prices and open the chosen event in Revel. Fans sign in and confirm personal actions there. ${catalog.linked?'Check Revel approval before selecting personal tools. Each fan must link their own account.':'Personal tools require verified or private mode and a reviewed Revel client with me:read and callback '+e(location.origin)+'/oauth/revel/callback.'}</p>
        <div><button type="button" id="checkRevel">Check Revel OAuth</button></div>
        <small role="status" id="revelStatus"></small>
        <div class="ai-preview">${catalog.links.map(x=>`<a class="btn" href="${e(x.open)}" target="_blank" rel="noopener noreferrer">${e(x.name)} ↗</a>`).join('')}</div>
@@ -187,10 +187,13 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
      button.disabled=true
      out.textContent='Checking the Revel API…'
      try{
-       const {provider,configured,callback}=await api('revelstatus',{})
+       const {provider,configured,callback,mode,verified}=await api('revelstatus',{})
        out.textContent=[provider?'Revel OAuth is enabled.':'OAuth is off on Revel. Configure OIDC_SIGNING_KEY_PATH and OAUTH_ISSUER there first.',
-         configured?'ANF has a client ID.':'Register a public client for me:read and set ANF_REVEL_CLIENT_ID.',
-         'Callback '+callback,provider&&configured?'Connect a test account to verify sign-in.':''].join(' ')
+         'Event discovery is public.',
+         mode==='public'?'Account linking is off.':('Account access requires '+mode+' approval.'),
+         mode==='public'?'':!configured?'Set ANF_REVEL_CLIENT_ID and use HTTPS.':
+           verified?'Revel confirmed this installation. Connect your own account.':'Approval missing or unavailable. Account access is blocked.',
+         'Callback '+callback].join(' ')
      }catch(err){out.textContent='Could not verify Revel. Check the approved API origin and try again.'}
      finally{button.disabled=false}
    }

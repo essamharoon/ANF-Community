@@ -8,6 +8,7 @@ services:
       # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
       SERVICE_FQDN_CONSOLE_8080:
       ANF_CONSOLE_ORIGIN: ${ANF_CONSOLE_ORIGIN:-}
+      ANF_REVEL_MODE: ${ANF_REVEL_MODE:-verified}
       ANF_REVEL_CLIENT_ID: ${ANF_REVEL_CLIENT_ID:-}
       ANF_MCP_REDIRECT_URIS: ${ANF_MCP_REDIRECT_URIS:-}
       ANF_AI_PROVIDER: ${ANF_AI_PROVIDER:-local}
