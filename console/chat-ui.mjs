@@ -1,0 +1,188 @@
+// One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
+export const uri='ui://anf/journeys-v2.html'
+export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
+  _meta:{ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[]}}}}
+export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}
+
+export function presentation(route,result,actions){
+  const columns=result.presentation?.columns
+  const fields=Array.isArray(columns)?columns.filter(x=>typeof x==='string').slice(0,40):[]
+  return {'anf/actions':actions,'anf/view':{version:2,title:route.title,fields,
+    type:route.journey||'collection',truncated:!!result.truncated}}
+}
+
+// Serialized into the sandbox. All authority stays with the host and server.
+function mount(){
+  const list=document.querySelector('main'),info=document.getElementById('info')
+  const form=document.querySelector('form'),heading=document.querySelector('header')
+  let seq=0,waiting=0,actions={},current,committing=false
+  function notify(method,params,request=false){
+    parent.postMessage({jsonrpc:'2.0',method,params,...(request?{id:++seq}:{})},'*')
+  }
+  function call(name,args={},write=false){
+    if(!name||waiting||committing)return
+    committing=write
+    info.textContent=write?'Confirming with Revel…':'Checking availability…'
+    notify('tools/call',{name,arguments:args},true)
+    waiting=seq
+    if(typeof window.setTimeout==='function'){
+      const id=seq
+      window.setTimeout(()=>{if(waiting===id)failed()},25000)
+    }
+  }
+  function failed(){
+    waiting=0
+    info.textContent=committing?'Booking outcome unknown. Check My tickets before trying again.':'Request unavailable. Check your access or try again.'
+    if(committing){
+      list.replaceChildren()
+      committing=false
+      myTickets()
+    }
+  }
+  function lookup(name,value){if(value.trim())call(name,{s1_search:value.trim()})}
+  form.onsubmit=e=>{e.preventDefault();lookup(actions.search,form.querySelector('input').value)}
+  function add(el,tag,value,cls){
+    const node=document.createElement(tag)
+    node.textContent=value
+    if(cls)node.className=cls
+    el.append(node)
+    return node
+  }
+  function button(el,label,fn,cls='secondary'){
+    const b=add(el,'button',label,cls)
+    b.onclick=fn
+    return b
+  }
+  function myTickets(){
+    if(actions.myTickets)button(list,'My tickets',()=>call(actions.myTickets))
+  }
+  function money(price,n,currency){
+    const [whole,part='']=String(price).split('.')
+    const v=String(BigInt(whole+part)*BigInt(n)).padStart(part.length+1,'0')
+    return (part?v.slice(0,-part.length)+'.'+v.slice(-part.length):v)+' '+currency
+  }
+  function choose(card,row){
+    if(row.price_type!=='fixed'||row.can_purchase!==true||!/^\d{1,12}(\.\d{1,6})?$/.test(String(row.price))||
+       !/^[A-Z]{3}$/.test(row.currency)||!row.name||!row.event){
+      add(card,'small','Availability or price needs confirmation.')
+      return
+    }
+    let n=1
+    const group=add(card,'div','','stepper')
+    const less=button(group,'−',()=>change(-1))
+    const count=add(group,'span','')
+    const more=button(group,'+',()=>change(1))
+    const total=add(card,'strong','')
+    function change(delta){
+      n=Math.min(6,Math.max(1,n+delta))
+      less.disabled=n===1
+      more.disabled=n===6
+      count.textContent=n+' ticket'+(n===1?'':'s')
+      total.textContent='Subtotal · '+money(row.price,n,row.currency)
+    }
+    change(0)
+    if(!Number(row.price)&&actions.quote&&actions.confirm){
+      button(card,'Review free reservation',()=>call(actions.quote,{event:row.event,tier:row.name,quantity:String(n),currency:row.currency}),'primary')
+    }else add(card,'small',Number(row.price)?'Estimate only. Paid checkout is unavailable here.':'Read-only access. No tickets reserved.')
+  }
+  function render(data){
+    const result=data?.structuredContent?.result
+    const view=data?._meta?.['anf/view']||{}
+    if(!Array.isArray(result?.rows))return failed()
+    if(data._meta?.['anf/actions'])actions=data._meta['anf/actions']
+    else if(!['review','receipt'].includes(result.kind))actions={}
+    form.hidden=!actions.search
+    list.replaceChildren()
+    heading.textContent=view.title||'Revel'
+    info.textContent=(result.message||(result.rows.length?'':'No results.'))+(result.truncated?' Showing partial results.':'')
+    if(result.kind==='review'){
+      const row=result.rows[0],proof=data._meta?.['anf/confirmation']
+      if(!current||!row||!proof||!actions.confirm)return failed()
+      const card=add(list,'article','')
+      add(card,'small','REVIEW RESERVATION')
+      add(card,'h2',row.event)
+      add(card,'div',row.start)
+      add(card,'div',row.quantity+' × '+row.tier)
+      add(card,'strong','Total · 0 '+row.currency)
+      add(card,'small','No payment required. Confirm only if the details match.')
+      button(card,'Confirm free reservation',()=>{
+        if(waiting||committing)return
+        list.replaceChildren()
+        call(actions.confirm,{confirmation:proof},true)
+      },'primary')
+      button(card,'Edit selection',()=>{if(!waiting)render(current)})
+      return
+    }
+    current=data
+    if(result.kind==='receipt')add(list,'strong','Reservation confirmed','success')
+    const generic=view.type==='collection'
+    for(const row of result.rows.slice(0,50)){
+      const card=add(list,'article','')
+      if(generic){
+        for(const k of view.fields?.length?view.fields:Object.keys(row).slice(0,40)){
+          if(!Object.hasOwn(row,k)||!['number','boolean','string'].includes(typeof row[k]))continue
+          add(card,'small',k.replaceAll('_',' '))
+          add(card,'div',String(row[k]))
+        }
+        continue
+      }
+      add(card,'h2',row.name||row.event||'Revel')
+      if(row.name&&row.event)add(card,'small',row.event)
+      if(row.start)add(card,'div',[row.start,row.timezone].filter(Boolean).join(' '))
+      if(row.city||row.venue)add(card,'div',[row.venue,row.city].filter(Boolean).join(' · '))
+      for(const k of ['address','status','tier','reference'])if(row[k])add(card,'div',row[k])
+      if(result.kind==='receipt')add(card,'strong','Tickets issued · '+row.quantity)
+      if(row.total!=null)add(card,'strong',row.total+' '+row.currency)
+      if(row.end)add(card,'small','Ends '+row.end)
+      if(row.waitlist_open)add(card,'small','Waitlist open')
+      if(row.requires_ticket)add(card,'small','Ticket required')
+      if(row.rsvp_before)add(card,'small','RSVP before '+row.rsvp_before)
+      if(row.is_full)add(card,'small','Full')
+      if(row.price!=null){
+        add(card,'div',row.price+' '+row.currency+(row.price_type==='fixed'?' each':' · variable or unconfirmed price'))
+        if(view.type==='tickets')choose(card,row)
+      }
+      if(row.name&&row.name.length<=160){
+        for(const [id,label] of [['details','Event details'],['tickets','Compare tickets']]){
+          if(actions[id]&&(result.kind==='events'&&row.id||view.type==='details'&&id==='tickets'))
+            button(card,label,()=>lookup(actions[id],row.name))
+        }
+      }
+      // Only offer an explicit fallback link, never launch a browser on render.
+      if(row.open&&(!view.type||['services','organizations'].includes(view.type))){
+        try{
+          const u=new URL(row.open)
+          if(u.origin==='https://revel.eh4.me'&&!u.username&&!u.password&&!u.hash&&
+            (!u.search||u.pathname==='/organizations'&&u.search.startsWith('?search=')))
+            button(card,'Open in Revel',()=>notify('ui/open-link',{url:u.href},true))
+        }catch{}
+      }
+    }
+    if(view.type!=='myTickets')myTickets()
+  }
+  window.addEventListener('message',e=>{
+    if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
+    const d=e.data
+    if(d.id===1&&d.result)notify('ui/notifications/initialized',{})
+    if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)render(d.params)
+    if(waiting&&d.id===waiting){
+      if(d.error||d.result?.isError||!d.result?.structuredContent)return failed()
+      waiting=0
+      committing=false
+      render(d.result)
+    }
+  })
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>notify('ui/notifications/size-changed',
+    {height:document.body.scrollHeight})).observe(document.body)
+  notify('ui/initialize',{appInfo:{name:'ANF journeys',version:'2.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'},true)
+}
+export const html=`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><style>
+*{box-sizing:border-box}body{color-scheme:light dark;margin:0;padding:14px;font:15px/1.45 system-ui;color:light-dark(#132f2a,#edf9f4)}
+header{font-size:19px;font-weight:680}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px;align-items:start}
+article{border-radius:18px;padding:18px;border:1px solid #71978c66;display:grid;gap:9px;overflow-wrap:anywhere;background:#71a8930b}
+h2{font-size:17px;margin:0}small,p{opacity:.8}form,.stepper{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:10px}
+input,button{font:inherit;min-height:42px;border:1px solid #71978c88;background:transparent;color:inherit;border-radius:11px;padding:9px 13px}
+input{flex:1;min-width:0}button{cursor:pointer;font-weight:600}button:hover{background:#7fb99c25}button:disabled{opacity:.4;cursor:default}
+.primary,button.primary:hover{background:#006b53;color:white}.success{grid-column:1/-1;background:#58be9226;border-radius:12px;padding:12px}
+[hidden]{display:none}</style><body dir="auto"><header>ANF</header><form hidden><input required maxlength="160" aria-label="Event name" placeholder="Event or team name"><button class="primary">Search</button></form><p id="info" role="status"></p><main></main><script>(${mount.toString()})()</script></body></html>`

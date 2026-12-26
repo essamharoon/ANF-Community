@@ -313,7 +313,12 @@ for(const [name,redirect_uri] of [
     assert.ok((await a.call()).isError)
     assert.equal((await a.c.listTools()).tools.length,3)
     assert.equal((await b.call()).structuredContent.result.rows[0].name,'Bob Cup')
-  }else assert.deepEqual((await client.listResources()).resources,[])
+  }else {
+    const {resources}=await client.listResources()
+    assert.equal(resources.length,1)
+    assert.equal(resources[0].uri,tools[0]._meta.ui.resourceUri)
+    assert.equal(result._meta['anf/view'].type,'collection')
+  }
   let pendingReview
   if(name==='Workflows'){
     const draft=await client.callTool({name:tools[1].name,arguments:{s1_enabled:'false'}})
