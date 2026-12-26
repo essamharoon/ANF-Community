@@ -56,6 +56,17 @@ function tool(route){
       properties:Object.fromEntries(route.args.map(a=>[a.name,{type:'string',description:(a.label?a.label+' · ':'')+a.type+' as text'}]))}}
 }
 
+// Internal identity only. It can never match an incoming key, token or digest.
+export const fanProfile=Symbol('ChatGPT fan')
+export function fanPermissions(record,flows){
+  if(!record)return
+  const granted=JSON.parse(record.permissions)
+  const permissions=flowRoutes(flows.filter(p=>p.base==='https://revel-api.eh4.me'&&
+    ['search','details','tickets','myTickets'].includes(p.journey)&&p.share&&!p.write&&!p.propose))
+    .map(r=>r.id).filter(id=>granted.includes(id))
+  return {...record,permissions:JSON.stringify(permissions)}
+}
+
 // This server is a single-resource issuer. All grants are local to one console
 // process. Restarts drop sessions. No raw agent key is retained or forwarded.
 export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
@@ -134,17 +145,42 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
       (q.scope!==undefined&&q.scope!==scope&&!combined(q.scope))||q.code_challenge_method!=='S256'||typeof q.code_challenge!=='string'||
       !/^[\w-]{43}$/.test(q.code_challenge)||typeof q.state!=='string'||!q.state||q.state.length>2048)return invalid(res)
     const browser=random()
-    const nonce=put(pending,{client,callback,book:!!reserve&&callback===chatgpt&&combined(q.scope),browser:hash(browser),state:q.state,challenge:q.code_challenge,expires:Date.now()+300000})
+    const flow={client,callback,book:!!reserve&&callback===chatgpt&&combined(q.scope),browser:hash(browser),state:q.state,challenge:q.code_challenge,expires:Date.now()+300000}
+    const fan=callback===chatgpt&&bookingAgent&&revel?.enabled&&reserve
+    if(fan){
+      const available=routes(fanProfile)
+      if(eligible(agent(fanProfile),available)){
+        flow.digest=fanProfile
+        flow.ids=available.map(r=>r.id)
+      }
+    }
+    const nonce=put(pending,flow)
     if(!nonce)return res.sendStatus(503)
     res.cookie(cookie,browser,{httpOnly:true,sameSite:'lax',secure:origin.startsWith('https:'),maxAge:300000,path:'/'})
-    page(res,nonce,callback,'<label>Scoped ANF agent key<input type="password" name="key" required autocomplete="off" placeholder="anf_…"></label>Use the key from AI agents. Never enter your console owner key.<button>Review access</button>')
+    if(flow.digest===fanProfile)return page(res,nonce,callback,`<h3>Revel tickets</h3>
+      <p>ChatGPT can look up public events and prices. Sign in with Revel to share your ticket summaries. You can disconnect in Revel at any time.</p>
+      ${flow.book?'<p>Allow free reservations only after you review and confirm each ticket. Connecting will not reserve anything.</p><button name="approve" value="book">Sign in with Revel and allow free reservations</button>':'<p>This request is read-only. ChatGPT will need separate permission for free reservations.</p>'}
+      <button name="approve" value="link">Sign in with Revel for read access</button>
+      <button name="approve" value="yes">Browse public events only</button>
+      <details><summary>Developer access</summary><button name="approve" value="developer">Use a private agent key</button></details>`,true)
+    keyPage(res,nonce,callback)
   })
+  function keyPage(res,nonce,callback){
+    page(res,nonce,callback,'<label>Scoped ANF agent key<input type="password" name="key" required autocomplete="off" placeholder="anf_…"></label>Use the key from AI agents. Never enter your console owner key.<button>Review access</button>')
+  }
   app.post('/oauth/authorize',form,async(req,res)=>{
     const {nonce,key,approve}=req.body||{}
     const flow=typeof nonce==='string'&&read(pending,nonce)
     const browser=req.headers.cookie?.split(/; */).find(c=>c.startsWith(cookie+'='))?.slice(cookie.length+1)
     if(req.headers.origin!==origin||!browser||!flow||hash(browser)!==flow.browser)return invalid(res)
     pending.delete(hash(nonce))
+    if(flow.digest===fanProfile){
+      if(approve==='developer'){
+        const next=put(pending,{...flow,digest:undefined,ids:undefined})
+        return next?keyPage(res,next,flow.callback):res.sendStatus(503)
+      }
+      if(!eligible(agent(fanProfile),routes(fanProfile)))return invalid(res)
+    }
     const digest=flow.digest??(typeof key==='string'&&/^anf_[\w-]{43}$/.test(key)?hash(key):'')
     const a=agent(digest),available=routes(digest),ids=available.map(r=>r.id)
     if(!ids.length)return res.status(403).send('No eligible tools for this key. In AI agents, run Test ChatGPT connection, then start a new login with an active scoped key.')

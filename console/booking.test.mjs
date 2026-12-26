@@ -117,7 +117,7 @@ import {once} from 'node:events'
 import {randomBytes,createHash} from 'node:crypto'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import {mountMcp} from './mcp.mjs'
+import {mountMcp,fanProfile,fanPermissions} from './mcp.mjs'
 
 test('ChatGPT OAuth with a simulated provider gates app calls on a displayed offer and live permissions',async t=>{
   const app=express(),origin='https://console.example.org',key='anf_'+randomBytes(32).toString('base64url')
@@ -126,11 +126,15 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
     base:'https://revel-api.eh4.me',auth:'none',steps:[{method:'GET',auth:'none'}]}))
   const ids=flows.map(f=>'flow-'+f.id+'.run')
   const agent={id:'agent',name:'Booking',permissions:JSON.stringify(ids),expires:Date.now()+600000}
+  const extra=['myInvoices','custom'].map(journey=>({...flows[0],journey,id:journey}))
+  agent.permissions=JSON.stringify([...ids,'flow-myInvoices.run','flow-custom.run','owner.read'])
+  assert.deepEqual(JSON.parse(fanPermissions(agent,[...flows,...extra]).permissions),ids)
+  assert.equal(fanPermissions(undefined,flows),undefined)
   const {run,requests}=setup()
   const runtime={async discovery(){return {items:ids.map(id=>({id,effect:'read'}))}},
     async invoke(){return {ok:true,result:{rows:[{name:'General',event:'M01',price:'0.00',price_type:'fixed',currency:'SAR',can_purchase:true}]}}}}
   mountMcp(app,{origin,bookingAgent:'agent',reserve:run,current:()=>({flows,apps:[],runtime}),
-    allows:()=>true,healthy:()=>true,proofs:new Map(),agent:d=>d===hash(key)?agent:null,
+    allows:()=>true,healthy:()=>true,proofs:new Map(),agent:d=>d===fanProfile?fanPermissions(agent,flows):d===hash(key)?agent:null,
     revel:{enabled:true,active:f=>!!f?.token,authorize:state=>'https://provider.example.org/?state='+state,
       exchange:(code,v,valid,keys,booking)=>({booking,token:'example'})}})
   const server=app.listen(0,'127.0.0.1')
@@ -146,15 +150,22 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
     const headers={origin,cookie:start.headers.get('set-cookie').split(';')[0]}
     const post=(path,data)=>fetch(base+path,{headers,method:'POST',body:new URLSearchParams(data),redirect:'manual'})
     const nonce=html=>html.match(/name="nonce" value="([^"]+)"/)[1]
-    const review=await (await post('/oauth/authorize',{nonce:nonce(await start.text()),key})).text()
+    const review=await start.text()
+    assert.match(review,/Sign in with Revel/)
+    assert.doesNotMatch(review,/name="key"/)
     return {headers,post,nonce,review}
   }
   async function readOnly(approve){
     const {review,post,nonce}=await begin('anf.read')
     assert.doesNotMatch(review,/value="book"/)
-    assert.match(review,/anf_booking_access/)
+    assert.match(review,/separate permission/)
     return post('/oauth/authorize',{nonce:nonce(review),approve})
   }
+  const dev=await readOnly('developer')
+  assert.match(await dev.text(),/name="key"/)
+  const login=await readOnly('link')
+  assert.equal(login.status,303)
+  assert.equal(new URL(login.headers.get('location')).origin,'https://provider.example.org')
   assert.equal((await readOnly('book')).status,400)
   const redirectRead=await readOnly('yes')
   const readCode=new URL(redirectRead.headers.get('location')).searchParams.get('code')
@@ -180,7 +191,7 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
   assert.equal(readResult._meta['anf/actions'].confirm,undefined)
   assert.deepEqual(requests,[])
   const {review,post,nonce,headers}=await begin('anf.book anf.read')
-  assert.match(review,/tickets:book/)
+  assert.match(review,/value="book"/)
   const link=await post('/oauth/authorize',{nonce:nonce(review),approve:'book'})
   const state=new URL(link.headers.get('location')).searchParams.get('state')
   const redirect=await fetch(base+'/oauth/revel/callback?code=example&state='+state,{headers,redirect:'manual'})
