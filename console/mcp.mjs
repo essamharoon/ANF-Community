@@ -61,6 +61,17 @@ function tool(route){
 export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
   const scopes=reserve?[scope,'anf.book']:[scope]
   const full=scopes.join(' ')
+  // This tool requests fresh consent. It cannot mint a token, quote or book.
+  const securitySchemes=[{type:'oauth2',scopes}]
+  const accessTool={
+    name:'anf_booking_access',title:'Check free reservation access',
+    description:'When a fan asks to reserve a free Revel ticket, check access before selecting tickets. If prompted, reconnect and approve booking in ANF and Revel. This never creates a reservation.',
+    inputSchema:{type:'object',properties:{},additionalProperties:false},
+    annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,idempotentHint:true},
+    securitySchemes,_meta:{securitySchemes,ui:{visibility:['model','app']},'openai/widgetAccessible':true}
+  }
+  // OAuth scope lists are unordered. Never infer write access from read consent.
+  const combined=value=>!!reserve&&(value===full||value==='anf.book anf.read')
   const eligible=(a,items)=>!!reserve&&a?.id===bookingAgent&&['tickets','myTickets'].every(k=>items.some(r=>r.journey===k))
   const trusted=allowedCallbacks(callbackURLs)
   const resource=origin+'/mcp',metadata='/.well-known/oauth-protected-resource/mcp'
@@ -120,10 +131,10 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
     const q=req.query
     const callback=q.redirect_uri,client=clientFor(callback,trusted)
     if(!client||q.client_id!==client||q.response_type!=='code'||q.resource!==resource||
-      (q.scope!==undefined&&q.scope!==scope&&q.scope!==full)||q.code_challenge_method!=='S256'||typeof q.code_challenge!=='string'||
+      (q.scope!==undefined&&q.scope!==scope&&!combined(q.scope))||q.code_challenge_method!=='S256'||typeof q.code_challenge!=='string'||
       !/^[\w-]{43}$/.test(q.code_challenge)||typeof q.state!=='string'||!q.state||q.state.length>2048)return invalid(res)
     const browser=random()
-    const nonce=put(pending,{client,callback,book:!!reserve&&callback===chatgpt&&q.scope===full,browser:hash(browser),state:q.state,challenge:q.code_challenge,expires:Date.now()+300000})
+    const nonce=put(pending,{client,callback,book:!!reserve&&callback===chatgpt&&combined(q.scope),browser:hash(browser),state:q.state,challenge:q.code_challenge,expires:Date.now()+300000})
     if(!nonce)return res.sendStatus(503)
     res.cookie(cookie,browser,{httpOnly:true,sameSite:'lax',secure:origin.startsWith('https:'),maxAge:300000,path:'/'})
     page(res,nonce,callback,'<label>Scoped ANF agent key<input type="password" name="key" required autocomplete="off" placeholder="anf_…"></label>Use the key from AI agents. Never enter your console owner key.<button>Review access</button>')
@@ -147,6 +158,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
         <p>Reads return selected fields using the configured API access. Proposals only create drafts in ANF. The owner must approve each workflow write. Free reservations require separate consent and confirmation by the fan.</p>
         <ul>${available.map(r=>'<li>'+escape(r.title)+' · '+escape(r.id)+'</li>').join('')}</ul>
         ${privateTools.length?'<p>Link your own Revel account to share the listed personal summaries with this client. Revel calls this permission me:read. ANF requires a provider policy restricting that grant to approved dashboards. ANF requests only the selected summaries. The read permission alone cannot reserve tickets.</p><button name="approve" value="link">Allow listed tools and sign in to Revel</button>':''}
+        ${!book&&flow.callback===chatgpt&&eligible(a,available)?'<p>ChatGPT requested read access only. Continue without personal tools, then ask ChatGPT to check free reservation access with anf_booking_access. Booking needs a separate approval.</p>':''}
         ${book?'<button name="approve" value="book">Also allow free reservations after review · tickets:book</button>':''}
         ${ordinary.length?'<button name="approve" value="yes">'+(privateTools.length?'Continue without personal tools':available.some(r=>r.proposal)?'Allow listed tools':'Allow read access')+'</button>':''}`,!!privateTools.length)
     }
@@ -192,7 +204,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
   }
   app.post('/oauth/token',form,(req,res)=>{
     const b=req.body||{}
-    if(b.resource!==resource||(b.scope!==undefined&&b.scope!==scope&&b.scope!==full))return invalid(res)
+    if(b.resource!==resource||(b.scope!==undefined&&b.scope!==scope&&!combined(b.scope)))return invalid(res)
     let grant
     if(b.grant_type==='authorization_code'&&typeof b.code==='string'){
       grant=read(codes,b.code)
@@ -209,7 +221,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
     const fan=b.scope===scope&&grant.fan?.booking?undefined:grant.fan
     if(!a||!routes(digest).some(r=>ids.includes(r.id)&&(!personal(r.journey)||revel.active(fan))))return invalid(res,'invalid_grant')
     const expires=Math.min(Date.now()+900000,a.expires)
-    const access_token=put(sessions,{digest,ids,fan,expires})
+    const access_token=put(sessions,{digest,ids,fan,expires,client:grant.client})
     if(!access_token)return res.sendStatus(503)
     const refresh_token=put(refresh,{client:grant.client,digest,ids,fan,expires:a.expires,access:hash(access_token)})
     if(!refresh_token){sessions.delete(hash(access_token));return res.sendStatus(503)}
@@ -237,6 +249,8 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
         routes(session.digest).filter(r=>session.ids.includes(r.id)&&(!personal(r.journey)||revel.active(session.fan))):[]
     }
     const canBook=()=>session.fan?.booking===true&&eligible(agent(session.digest),visible())
+    const canRequestBooking=()=>session.client==='anf-chatgpt'&&visible().some(r=>r.journey==='tickets')&&
+      eligible(agent(session.digest),routes(session.digest))
     const canRender=()=>visible().some(r=>!r.proposal)
     server.setRequestHandler(ListResourcesRequestSchema,async()=>({resources:canRender()?[cards]:[]}))
     server.setRequestHandler(ReadResourceRequestSchema,async({params})=>{
@@ -250,10 +264,16 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
       if(list.error)throw Error('Discovery unavailable')
       const items=visible().filter(r=>list.items.some(c=>c.id===r.id&&c.effect==='read'))
       const tools=items.map(tool)
+      if(canRequestBooking()&&items.some(r=>r.journey==='tickets'))tools.push(accessTool)
       if(canBook()&&eligible(agent(session.digest),items))tools.push(...bookingTools)
       return {tools}
     })
     server.setRequestHandler(CallToolRequestSchema,async({params})=>{
+      if(params.name===accessTool.name&&canRequestBooking()){
+        if(canBook())return {content:[{type:'text',text:'Free reservation access is active. Refresh ticket options to review. No reservation has been submitted.'}]}
+        return {isError:true,content:[{type:'text',text:'Connect with free reservation access, then refresh ticket options. No reservation has been submitted.'}],
+          _meta:{'mcp/www_authenticate':[`Bearer resource_metadata="${origin+metadata}", scope="${full}", error="insufficient_scope", error_description="Free reservations require explicit ANF and Revel booking consent"`]}}
+      }
       if(canBook()&&bookingTools.some(t=>t.name===params.name)){
         if(params.name===bookingActions.quote){
           const a=params.arguments
@@ -283,7 +303,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
             .filter(r=>r.can_purchase===true&&r.price_type==='fixed'&&/^0+(\.0+)?$/.test(String(r.price)))
             .map(r=>({event:r.event,tier:r.name,currency:r.currency,until:Date.now()+120000}))
           Object.assign(actions,bookingActions)
-        }
+        }else if(canRequestBooking())actions.access=accessTool.name
         const lines=result.rows.map(row=>Object.entries(row).map(([k,v])=>k+' · '+String(v).replace(/[\r\n]+/g,' ')).join(' | '))
         return {_meta:presentation(route,result,actions),structuredContent:{result},content:[{type:'text',text:[result.message,...lines,result.open,...(result.actions||[]).map(a=>a.name+' · '+a.open)].filter(Boolean).join('\n')}]}
       }
