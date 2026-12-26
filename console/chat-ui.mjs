@@ -1,7 +1,7 @@
 // One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
-export const uri='ui://anf/journeys-v2.html'
+export const uri='ui://anf/journeys-v3.html'
 export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
-  _meta:{ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[]}}}}
+  _meta:{'openai/widgetCSP':{connect_domains:[],resource_domains:['https://revel-api.eh4.me']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:['https://revel-api.eh4.me']}}}}
 export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}
 
 export function presentation(route,result,actions){
@@ -61,12 +61,27 @@ function mount(){
     const v=String(BigInt(whole+part)*BigInt(n)).padStart(part.length+1,'0')
     return (part?v.slice(0,-part.length)+'.'+v.slice(-part.length):v)+' '+currency
   }
+  function cover(card,row){
+    if(typeof row?.image!=='string'||!/^https:\/\/revel-api\.eh4\.me\/media\/(?:[\w-]+\/)*[\w.-]+\.(png|jpe?g|webp)$/i.test(row.image))return
+    const img=add(card,'img','','cover')
+    img.alt=row.event||row.name
+    img.referrerPolicy='no-referrer'
+    img.onerror=()=>img.remove()
+    img.src=row.image
+  }
+  function checkout(card,row,label){
+    if(!/^https:\/\/revel\.eh4\.me\/events\/[\w-]+\/[\w-]+$/.test(row.open))return
+    button(card,label,()=>notify('ui/open-link',{url:row.open},true),'secondary')
+  }
   function choose(card,row){
     if(row.price_type!=='fixed'||row.can_purchase!==true||!/^\d{1,12}(\.\d{1,6})?$/.test(String(row.price))||
        !/^[A-Z]{3}$/.test(row.currency)||!row.name||!row.event){
       add(card,'small','Availability or price needs confirmation.')
+      checkout(card,row,'Check tickets on Revel')
       return
     }
+    const max=Number.isSafeInteger(row.limit)&&row.limit>0?Math.min(6,row.limit):6
+    if(row.limit)add(card,'small','Limit · '+row.limit+' ticket'+(row.limit===1?'':'s')+' per person')
     let n=1
     const group=add(card,'div','','stepper')
     const less=button(group,'−',()=>change(-1))
@@ -74,9 +89,9 @@ function mount(){
     const more=button(group,'+',()=>change(1))
     const total=add(card,'strong','')
     function change(delta){
-      n=Math.min(6,Math.max(1,n+delta))
+      n=Math.min(max,Math.max(1,n+delta))
       less.disabled=n===1
-      more.disabled=n===6
+      more.disabled=n===max
       count.textContent=n+' ticket'+(n===1?'':'s')
       total.textContent='Subtotal · '+money(row.price,n,row.currency)
     }
@@ -85,7 +100,8 @@ function mount(){
       button(card,'Review free reservation',()=>call(actions.quote,{event:row.event,tier:row.name,quantity:String(n),currency:row.currency}),'primary')
     }else if(!Number(row.price)&&actions.access){
       button(card,'Connect for free reservations',()=>call(actions.access),'primary')
-    }else add(card,'small',Number(row.price)?'Estimate only. Paid checkout is unavailable here.':'Read-only access. No tickets reserved.')
+    }
+    if(row.open)checkout(card,row,Number(row.price)?'Buy tickets on Revel ↗':'Get tickets on Revel ↗')
   }
   function render(data){
     const result=data?.structuredContent?.result
@@ -101,6 +117,7 @@ function mount(){
       const row=result.rows[0],proof=data._meta?.['anf/confirmation']
       if(!current||!row||!proof||!actions.confirm)return failed()
       const card=add(list,'article','')
+      cover(card,current.structuredContent.result.rows.find(r=>r.event===row.event&&r.name===row.tier))
       add(card,'small','REVIEW RESERVATION')
       add(card,'h2',row.event)
       add(card,'div',row.start)
@@ -128,9 +145,10 @@ function mount(){
         }
         continue
       }
-      add(card,'h2',row.name||row.event||'Revel')
-      if(row.name&&row.event)add(card,'small',row.event)
-      if(row.start)add(card,'div',[row.start,row.timezone].filter(Boolean).join(' '))
+      cover(card,row)
+      add(card,'h2',row.event||row.name||'Revel')
+      if(row.name&&row.event)add(card,'strong',row.name,'tier')
+      if(row.start)add(card,'div',Number.isFinite(Date.parse(row.start))?new Date(row.start).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+' Riyadh time':row.start)
       if(row.city||row.venue)add(card,'div',[row.venue,row.city].filter(Boolean).join(' · '))
       for(const k of ['address','status','tier','reference'])if(row[k])add(card,'div',row[k])
       if(result.kind==='receipt')add(card,'strong','Tickets issued · '+row.quantity)
@@ -178,7 +196,12 @@ function mount(){
         info.textContent=d.result.content[0].text
         return
       }
-      if(d.error||d.result?.isError||!d.result?.structuredContent)return failed()
+      if(d.error||d.result?.isError||!d.result?.structuredContent){
+        const review=!committing&&actions.quote
+        failed()
+        if(review)info.textContent=d.error?'ChatGPT could not reach this action. Refresh the ANF connection.':d.result?.content?.[0]?.text==='Refresh ticket options before reviewing.'?'Refresh ticket options and check the quantity.':'Review unavailable. Check My tickets or open Revel. No booking submitted.'
+        return
+      }
       waiting=0
       committing=false
       render(d.result)
@@ -191,10 +214,15 @@ function mount(){
 export const html=`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>
 *{box-sizing:border-box}body{color-scheme:light dark;margin:0;padding:14px;font:15px/1.45 system-ui;color:light-dark(#132f2a,#edf9f4)}
-header{font-size:19px;font-weight:680}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px;align-items:start}
-article{border-radius:18px;padding:18px;border:1px solid #71978c66;display:grid;gap:9px;overflow-wrap:anywhere;background:#71a8930b}
+header{font-size:19px;font-weight:680}main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+article{min-width:0;grid-template-columns:minmax(0,1fr);border-radius:18px;padding:18px;border:1px solid #71978c66;display:grid;gap:9px;overflow-wrap:anywhere;background:#71a8930b}
 h2{font-size:17px;margin:0}small,p{opacity:.8}form,.stepper{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:10px}
 input,button{font:inherit;min-height:42px;border:1px solid #71978c88;background:transparent;color:inherit;border-radius:11px;padding:9px 13px}
 input{flex:1;min-width:0}button{cursor:pointer;font-weight:600}button:hover{background:#7fb99c25}button:disabled{opacity:.4;cursor:default}
 .primary,button.primary:hover{background:#006b53;color:white}.success{grid-column:1/-1;background:#58be9226;border-radius:12px;padding:12px}
+main>button{justify-self:start}.cover{display:block;width:100%;max-height:310px;object-fit:contain;border-radius:11px;background:#101a24}
+article>*{min-width:0;max-width:100%}.tier{border-top:1px dashed #71978c80;padding-top:12px;font-size:17px}
+.stepper{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center;font-variant-numeric:tabular-nums}
+article button{min-height:44px}article button.primary{font-size:16px}h2{font-size:clamp(18px,3vw,22px);line-height:1.22;text-wrap:balance}
+@media(max-width:420px){body{padding:8px}article{padding:12px}form,.stepper{gap:6px}}
 [hidden]{display:none}</style><body dir="auto"><header>ANF</header><form hidden><input required maxlength="160" aria-label="Event name" placeholder="Event or team name"><button class="primary">Search</button></form><p id="info" role="status"></p><main></main><script>(${mount.toString()})()</script></body></html>`

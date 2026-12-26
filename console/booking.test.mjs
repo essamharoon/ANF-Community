@@ -107,6 +107,13 @@ test('Embedded selection → review → confirmation → receipt uses host tool 
   emit({id:messages.at(-1).id,result:{isError:true,_meta:{'mcp/www_authenticate':['Bearer']}}})
   assert.match(info.textContent,/Nothing reserved/)
   assert.ok(!find('Confirm free reservation'))
+  const paid={rows:[{...result.rows[0],limit:1,price:'25.00',open:'https://revel.eh4.me/events/club/opening'}]}
+  emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:paid},_meta:presentation({journey:'tickets'},paid,actions)}})
+  assert.equal(find('+').disabled,true)
+  assert.ok(!find('Review free reservation'))
+  find('Buy tickets on Revel ↗').onclick()
+  assert.equal(messages.at(-1).method,'ui/open-link')
+  assert.equal(messages.at(-1).params.url,paid.rows[0].open)
   const other={presentation:{columns:['city']},rows:[{city:'Riyadh',unselected:'hidden'}]}
   emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:other},_meta:presentation({title:'Locations'},other,{})}})
   assert.ok(find('Riyadh')&&!find('hidden'))
@@ -176,7 +183,12 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
   await reader.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{authorization:'Bearer '+readGrant.access_token}}}))
   t.after(()=>reader.close())
   const readTools=(await reader.listTools()).tools
-  assert.equal(readTools.length,2)
+  assert.equal(readTools.length,4)
+  for(const name of Object.values(actions)){
+    const item=readTools.find(t=>t.name===name)
+    assert.equal(item._meta['openai/widgetAccessible'],true)
+    assert.deepEqual(item._meta.ui.visibility,['app'])
+  }
   const access=readTools.find(x=>x.name==='anf_booking_access')
   assert.deepEqual(access._meta.securitySchemes,[{type:'oauth2',scopes:['anf.read','anf.book']}])
   const challenge=await reader.callTool({name:access.name,arguments:{}})

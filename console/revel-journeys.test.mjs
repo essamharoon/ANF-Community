@@ -95,3 +95,15 @@ test('Card host receives explicit tool calls and trusted navigation only',()=>{
   buttons[1].onclick()
   assert.equal(messages.at(-1).method,'ui/open-link')
 })
+
+test('Ticket picker carries trusted public artwork and the tighter event or tier limit',async()=>{
+  const plan=planFor('tickets')
+  const result=await first(plan,'Saudi',async()=>({results:[{...event,cover_art:'/media/anf27/fixtures/m01.png',max_tickets_per_user:1}]}))
+  const step=plan.steps[1],request=resolveStep(plan,step,{},[result])
+  request.event=result.rows[0]
+  const tiers=await runJourney(plan,step,request,async()=>[{name:'General Admission',max_tickets_per_user:3}])
+  assert.equal(tiers.rows[0].limit,1)
+  assert.equal(tiers.rows[0].image,base+'/media/anf27/fixtures/m01.png')
+  const external=await first(plan,'Saudi',async()=>({results:[{...event,cover_art:'https://untrusted.example/image.png'}]}))
+  assert.equal(external.rows[0].image,undefined)
+})
