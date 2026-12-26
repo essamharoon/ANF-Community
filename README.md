@@ -26,6 +26,8 @@ flowchart LR
 
 [Environment variable reference](docs/ENVIRONMENT.md) covers defaults, required values, generated secrets and which deployment uses each setting.
 
+[Set up Revel OAuth and verify dashboard access](docs/REVEL-ACCESS.md) · Provider requirements, deployment order, ChatGPT testing and rollback.
+
 ## Start with your website
 
 Enter your website URL and select **Discover API**. ANF looks for a public OpenAPI description and prepares a private draft. Review the destination, operations and fields before publishing. You can also paste an OpenAPI JSON URL or upload a file.
