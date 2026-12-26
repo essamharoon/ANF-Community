@@ -3,7 +3,9 @@ export async function mountDirectory(el,{api,esc,busy,toast,state,show,modal,fre
  const field=(name,label,hint,value='')=>`<label>${label}<input name="${name}" maxlength="160" placeholder="${hint}" value="${esc(value)}" required></label>`
  const when=n=>new Date(n).toLocaleString()
  const button=(action,label,id='')=>`<button type="button" data-reg="${action}" data-ref="${esc(id)}">${label}</button>`
- const detail=s=>`<div class="cm-entry"><b>${esc(s.en)}</b> · <span lang="ar" dir="rtl">${esc(s.ar)}</span>
+ const detail=s=>`<div class="cm-entry"><bdi>${esc(s.en||s.ar||Object.values(s.descriptions||{})[0])}</bdi>
+ ${s.en&&s.ar?'<span lang="ar" dir="rtl">'+esc(s.ar)+'</span>':''}
+ ${Object.entries(s.descriptions||{}).slice(s.en||s.ar?0:1).map(([locale,label])=>'<div lang="'+esc(locale)+'" dir="auto">'+esc(label)+'</div>').join('')}
  <small>${esc(s.id)} · ${esc(s.effect)}${s.approval?' · Approval required':''}</small></div>`
  const bind=(form,fn)=>{form.onsubmit=e=>{
    e.preventDefault();e.stopPropagation()
@@ -13,7 +15,7 @@ export async function mountDirectory(el,{api,esc,busy,toast,state,show,modal,fre
  const proof=state.security.mfa?freshProof():''
  let entries=[],hidden=false
  const review=r=>`<div class="stack tight"><b>${esc(r.name)} · ${esc(r.domain)}</b>
- <small>${esc(r.visibility)} · ${esc(r.category)} · ${esc(r.auth)} · ${esc(r.countries.join(', '))} · ${esc(r.languages.join(', '))}</small>
+ <small>${esc(r.visibility)} · ${esc(r.category)} · ${esc(r.auth)}${r.hosted?' · ANF gateway':''} · ${esc(r.countries.join(', '))} · ${esc(r.languages.join(', '))}</small>
  ${r.services.map(s=>detail(s)+'<small>'+esc(s.keywords.join(', '))+'</small>').join('')}</div>`
  async function draw(){
    const data=await api('registry')
@@ -22,7 +24,7 @@ export async function mountDirectory(el,{api,esc,busy,toast,state,show,modal,fre
      <div class="row">${button('import','Import JSON')}${button('add','Register provider')}</div></div>
      <form id="findService" class="stack">
      <div class="controls"><label>What do you need?<input name="query" maxlength="160" value="*" required></label>
-     ${field('country','Country','SA','*')}${field('language','Language','ar','*')}</div>
+     ${field('country','Country','SA','*')}${field('language','Provider language','fr-CA','*')}</div>
      <div class="controls">${field('category','Category','travel','*')}
      <label>Action<select name="effect"><option value="*">Any</option><option value="read">Read</option><option value="write">Write</option></select></label>
      <button class="primary">Search directory</button></div></form>
@@ -100,18 +102,22 @@ export async function mountDirectory(el,{api,esc,busy,toast,state,show,modal,fre
    if(action==='export')return download('anf-provider.json',row.listing)
    if(action==='add'){
      show('Register a provider',`<form class="stack">
-       <p>Use a domain you control. Your MCP endpoint must be at https://your-domain/mcp. Registering does not deploy it.</p>
+       <p>Use a domain you control with an MCP server at /mcp. For ANF-hosted services use Import JSON.</p>
        <div class="controls">${field('name','Provider','Acme') }${field('domain','Domain','api.your-domain.com')}</div>
-       <div class="controls">${field('category','Category','travel') }${field('countries','Countries','SA, AE','SA') }${field('languages','Languages','ar, en','ar, en')}</div>
+       <div class="controls">${field('category','Category','travel') }${field('countries','Countries','SA, AE','SA') }${field('languages','Provider languages','fr, zh-Hant, ar')}</div>
        <div class="controls"><label>Visibility<select name="visibility"><option value="private">Private preview</option><option value="public">Public directory</option></select></label>
        <label>Authentication<select name="auth"><option>oauth2</option><option>api-key</option><option>none</option></select></label></div>
        <div class="controls">${field('service','Service ID','hotel.findRooms')}<label>Action<select name="effect"><option value="read">Read</option><option value="write">Write with approval and delegation</option></select></label></div>
-       ${field('en','English description','Search rooms')}${field('ar','Arabic description','البحث عن الغرف')}${field('keywords','Keywords','hotels, rooms, فنادق, غرف')}
+       <label>Descriptions, one language tag and text per line<textarea name="labels" rows="3" maxlength="4000" required placeholder="fr: Rechercher des chambres&#10;ja: 客室を検索"></textarea></label>${field('keywords','Keywords','hotels, rooms, فنادق, غرف')}
        <button class="primary">Create DNS challenge</button>
        <small>Use Import JSON to list multiple capabilities on one domain.</small></form>`)
-     bind(modal.querySelector('form'),({name,domain,category,auth,visibility,countries,languages,service,en,ar,keywords,effect})=>request({
+     bind(modal.querySelector('form'),({name,domain,category,auth,visibility,countries,languages,service,labels,keywords,effect})=>request({
        version:1,protocol:'mcp',name,domain:domain.trim().toLowerCase(),category,auth,visibility,countries:split(countries.toUpperCase()),languages:split(languages.toLowerCase()),
-       services:[{id:service,en,ar,keywords:split(keywords),effect,approval:effect==='write',delegation:effect==='write'}]}))
+       services:[{id:service,descriptions:Object.fromEntries(labels.trim().split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+         const i=line.indexOf(':')
+         if(i<1)throw Error('Start each description with a language tag followed by a colon.')
+         return [line.slice(0,i).trim(),line.slice(i+1).trim()]
+       })),keywords:split(keywords),effect,approval:effect==='write',delegation:effect==='write'}]}))
      return
    }
    if(action==='import'||action==='renew'){

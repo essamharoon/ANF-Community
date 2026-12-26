@@ -12,7 +12,7 @@ curl -fsS https://console.anf.eh4.me/registry/v1/search \
   -d '{"query":"تذاكر","country":"SA","language":"ar","category":"ticketing","effect":"read"}'
 ```
 
-Use a server client without cookies, an Origin header, URL parameters or credentials. The response contains `ok` and `result` with `total`, `items` and `next`. Only `query` is required. Search by keywords in either language or use `*` to browse. Results rank by distinct matching terms with domain and service ID as tie breakers. Country, language, category and effect are exact filters. Pass `next` back as the string field `page` to fetch the next ten hits. Stop when `next` is null. A valid empty search returns zero results. Back off on HTTP 429.
+Use a server client without cookies, an Origin header, URL parameters or credentials. The response contains `ok` and `result` with `total`, `items` and `next`. Only `query` is required. Search in any language represented in provider descriptions or keywords, or use `*` to browse. Results rank by distinct matching terms with domain and service ID as tie breakers. Country, category and effect are exact filters. Language selects provider support. A base language such as `pt` also matches `pt-BR`. Pass `next` back as the string field `page` to fetch the next ten hits. Stop when `next` is null. A valid empty search returns zero results. Back off on HTTP 429.
 
 ### Connect a compatible assistant
 
@@ -32,7 +32,7 @@ Staging includes a curated Revel website link labeled `operator-demo`. It has no
 
 ![Service registry with an Arabic ticket search and provider controls](images/registry.png)
 
-1. Sign in to the console and choose **Service registry → Register provider**. Use a domain you control with an existing MCP service at `https://<domain>/mcp`. For ANF directory providers, import JSON with `"mcpPath":"/registry/mcp"`, anonymous access (`"auth":"none"`) and read-only services. All other paths except the default `/mcp` are rejected. Supply a lowercase category, uppercase two-letter countries, lowercase two-letter languages and English and Arabic descriptions. Add synonyms and spelling variants your customers actually use.
+1. Sign in to the console and choose **Service registry → Register provider**. Use a domain you control with an existing MCP service at `https://<domain>/mcp`. For ANF directory providers, import JSON with `"mcpPath":"/registry/mcp"`, anonymous access (`"auth":"none"`) and read-only services. All other paths except the default `/mcp` are rejected. Supply a lowercase category, uppercase two-letter countries, provider language tags and at least one localized description. Add synonyms and spelling variants your customers actually use.
 2. Start with private visibility. For multiple services choose **Import JSON** and use the shape below. Replace the illustrative domain with your own before submitting. Reserved example domains are rejected.
 3. Create the exact DNS TXT record displayed under **Provider records** at `_anf.<domain>`. Each `anf=<UUID>` challenge lasts 24 hours. If your DNS panel adds the zone name automatically, enter only the relative host.
 4. Choose **Verify and publish**. Review visibility and use the requested owner proof. Managed deployments require MFA. DNS proof establishes control of the name at verification time. Check the actual service, identity, policies and availability independently.
@@ -58,3 +58,10 @@ Staging includes a curated Revel website link labeled `operator-demo`. It has no
 - Authentication declarations are `oauth2`, `api-key` or `none`. Never put a credential into a listing. Write services must declare both approval and delegation. The target must enforce its own access policy and consent before acting.
 - Records persist in console SQLite. The directory supports up to 200 records including drafts and up to 20 services per listing. Recovery clears custom registrations. Recheck listings and repeat DNS enrollment after a restore.
 - Verify locally with `npm run check` and `node --test console/directory.test.mjs`. The tests use simulated DNS, real HTTP and an MCP client. Browser checks cover owner search and cancellation. Validate a real TXT record on a controlled domain before onboarding customers.
+
+
+## Hosted services and multilingual search
+
+For a provider already integrated with the ANF console, import a manifest with `"hosted":true` and `"auth":"oauth2"`. Omit mcpPath. The endpoint is the operator’s HTTPS origin plus /mcp. The provider domain still requires its own DNS proof. A listing does not grant access to any workflows.
+
+Use language tags recognized by Intl.getCanonicalLocales, such as fil, pt-BR and zh-Hant. Each service can provide a descriptions object such as `{"fr":"Trouver des billets","ja":"チケットを探す"}`. Legacy en and ar fields remain supported. Supply up to 32 localized descriptions per service. Search uses normalized words, including dictionary segmentation for several scripts without spaces. No query is sent to a translator. Results depend on indexed wording. Use multilingual keywords for common synonyms. Leave the provider language filter unset when searching across all providers.
