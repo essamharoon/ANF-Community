@@ -8,7 +8,7 @@ Public events are anonymous upstream reads. Agent credentials and published capa
 | verified (default) | Requires a reviewed manual client, exact HTTPS callback, provider approval and fan consent |
 | private | Also requires explicit client ID approval by the provider |
 
-Set ANF_REVEL_CLIENT_ID to the public registration ID. Link only the dashboards that the provider has approved. A mismatched mode, absent registration or unavailable policy service keeps personal reads off. Use AI Connect → Explore services → Check Revel OAuth before linking. The check confirms the registration only. It does not validate individual consent.
+Managed consoles require owner MFA for personal account access. Removing MFA suspends fan access. Set ANF_REVEL_CLIENT_ID to the public registration ID. Link only the dashboards that the provider has approved. A mismatched mode, absent registration or unavailable policy service keeps personal reads off. Use AI Connect → Explore services → Check Revel OAuth before linking. The check confirms the registration only. It does not validate individual consent.
 
 ## Provider contract
 

@@ -111,3 +111,13 @@ test('dashboard approval cannot broaden the set bound at consent',async()=>{
   const step={...dashboards[0],method:'GET'},plan={base,journey:step.journey}
   await assert.rejects(asFan({keys:['invoices'],expires:Date.now()+60000,token:'fixture'},yes,()=>api.read(plan,step,false,yes)))
 })
+test('loss of required owner MFA suspends existing grants and blocks new links',async()=>{
+  let ready=true
+  const api=revelClient(origin,registration.client,async()=>{ready=false;return verified},'verified',()=>ready)
+  const grant={token:'fixture',expires:Date.now()+60000,keys:['tickets']}
+  assert.equal(api.active(grant),true)
+  await assert.rejects(api.authorize('state','challenge',yes,['tickets']))
+  assert.equal(api.active(grant),false)
+  assert.equal(api.enabled,false)
+  await assert.rejects(api.exchange('code','verifier',yes,['tickets']))
+})

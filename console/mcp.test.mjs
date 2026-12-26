@@ -120,7 +120,7 @@ for(const [name,redirect_uri] of [
       '/api/login':{post:{}},'/api/event-admin/{event_id}':{get:{}}
     }}})).id
     const catalog=await admin('aiservices',{draft})
-    assert.deepEqual(await admin('revelstatus'),{provider:false,configured:true,mode:'verified',verified:false,callback:origin+'/oauth/revel/callback'})
+    assert.deepEqual(await admin('revelstatus'),{provider:false,configured:true,requiresMfa:false,mode:'verified',verified:false,callback:origin+'/oauth/revel/callback'})
     assert.equal(catalog.rows.length,9)
     assert.equal(catalog.rows.at(-1).mode,'Restricted')
     assert.equal(catalog.rows[2].mode,'Continue in Revel')

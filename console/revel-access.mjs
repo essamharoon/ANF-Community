@@ -25,21 +25,21 @@ export function shareable(plan){
   return !plan.write&&plan.auth==='none'&&plan.steps.every(s=>
     s.method==='GET'&&s.auth==='none')
 }
-export function revelClient(origin,client_id,send=sendJSON,mode='verified'){
+export function revelClient(origin,client_id,send=sendJSON,mode='verified',ownerReady=()=>true){
   accessMode(mode)
   const enabled=mode!=='public'&&origin.startsWith('https://')&&new URL(origin).origin===origin&&
     typeof client_id==='string'&&/^[\w.-]{1,200}$/.test(client_id)
   const redirect_uri=origin+callbackPath
-  const active=grant=>enabled&&!!grant?.token&&grant.expires>Date.now()
+  const active=grant=>enabled&&ownerReady()&&!!grant?.token&&grant.expires>Date.now()
   const installation={client:client_id,callback:redirect_uri}
   async function approved(valid,keys=[]){
-    if(!enabled||!valid())return false
+    if(!enabled||!ownerReady()||!valid())return false
     const url=new URL(api+'/api/anf/access')
     url.searchParams.set('client',client_id)
     const decision=await send(url,{method:'GET',headers:{},active:valid})
     const list=decision?.dashboards
     // Accept only a bounded provider policy. A v1 approval did not bind data access.
-    return valid()&&permitsAccess(mode,installation,decision)&&Array.isArray(list)&&
+    return ownerReady()&&valid()&&permitsAccess(mode,installation,decision)&&Array.isArray(list)&&
       list.length>0&&list.length<=dashboards.length&&new Set(list).size===list.length&&
       list.every(k=>dashboards.some(d=>d.key===k))&&keys.every(k=>list.includes(k))
   }
@@ -53,7 +53,7 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified'){
     const now=Date.now()
     const data=await send(new URL(api+'/o/token'),{method:'POST',active:valid,headers:{},
       form:new URLSearchParams({client_id,redirect_uri,code,code_verifier,grant_type:'authorization_code'})})
-    check(valid()&&typeof data.access_token==='string'&&/^[A-Za-z0-9._~+/-]{1,4096}=*$/.test(data.access_token)&&
+    check(ownerReady()&&valid()&&typeof data.access_token==='string'&&/^[A-Za-z0-9._~+/-]{1,4096}=*$/.test(data.access_token)&&
       /^Bearer$/i.test(data.token_type)&&data.scope==='me:read'&&Number.isSafeInteger(data.expires_in)&&data.expires_in>0)
     return {keys:[...keys],token:data.access_token,expires:now+1000*Math.min(3600,data.expires_in)}
   }
@@ -86,7 +86,7 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified'){
     if(provider&&enabled){
       try{verified=await approved(valid)}catch{/* missing policy endpoint denies access */}
     }
-    return {provider,configured:enabled,callback:redirect_uri,mode,verified}
+    return {provider,configured:enabled,callback:redirect_uri,mode,verified,requiresMfa:enabled&&!ownerReady()}
   }
-  return {enabled,active,authorize,exchange,read,status}
+  return {get enabled(){return enabled&&ownerReady()},active,authorize,exchange,read,status}
 }

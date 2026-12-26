@@ -103,7 +103,7 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
     const a=db.prepare('SELECT permissions FROM agents WHERE id=? AND expires>? AND revoked IS NULL').get(p.agentId,Date.now())
     return !!a&&JSON.parse(a.permissions).includes(id)
   }
-  const fans=revelClient(origin,revelClientId,sender,revelMode)
+  const fans=revelClient(origin,revelClientId,sender,revelMode,()=>!protectedOwner||auth.status().mfa)
   const flow=workflows({revel:fans,db,read,log,auth,records,gate,destinations,canWrite:()=>healthy&&!shutting&&recovery.ready(),send:sender,current:()=>live,allowed,
     keyFile:join(ops?dirname(ops.key):dir,'workflows.key'),
     replace(flows,vault,remove){

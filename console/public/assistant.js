@@ -187,12 +187,12 @@ export async function mountAssistant(node,{api,state,busy,show,modal,chosen,toas
      button.disabled=true
      out.textContent='Checking the Revel API…'
      try{
-       const {provider,configured,callback,mode,verified}=await api('revelstatus',{})
+       const {provider,configured,callback,mode,verified,requiresMfa}=await api('revelstatus',{})
        out.textContent=[provider?'Revel OAuth is enabled.':'OAuth is off on Revel. Configure OIDC_SIGNING_KEY_PATH and OAUTH_ISSUER there first.',
          'Event discovery is public.',
          mode==='public'?'Account linking is off.':('Account access requires '+mode+' approval.'),
          mode==='public'?'':!configured?'Set ANF_REVEL_CLIENT_ID and use HTTPS.':
-           verified?'Revel confirmed this installation. Connect your own account.':'Approval missing or unavailable. Account access is blocked.',
+           requiresMfa?'Enable owner MFA before linking accounts.':verified?'Revel confirmed this installation. Connect your own account.':'Approval missing or unavailable. Account access is blocked.',
          'Callback '+callback].join(' ')
      }catch(err){out.textContent='Could not verify Revel. Check the approved API origin and try again.'}
      finally{button.disabled=false}
