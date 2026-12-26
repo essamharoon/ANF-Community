@@ -13,7 +13,7 @@ export function installDirectoryA2a({app,origin,caller,small,search}){
     capabilities:{streaming:false,pushNotifications:false,extensions:[]},
     defaultInputModes:['text/plain','application/json'],defaultOutputModes:['application/json'],
     skills:[{id:'directory.search',name:'Find public services',tags:['discovery','directory'],
-      description:'Send one English or Arabic keyword phrase or a JSON object with query and optional country, language, category, effect and page filters.',
+      description:'Send one keyword phrase in any language or a JSON object with query and optional country, language, category, effect and page filters.',
       examples:['trains','قطارات'],inputModes:[],outputModes:[],securityRequirements:[]}],
     securitySchemes:{},securityRequirements:[],signatures:[]
   }

@@ -1,3 +1,4 @@
+import {providerEndpoint} from '../src/directory.ts'
 import {defineService,setPermissions} from '../src/core.ts'
 import {aiCatalog,searchCatalog} from '../src/discovery.ts'
 import {mountShowcase,demoSkills} from '../src/showcase.ts'
@@ -25,10 +26,15 @@ export function catalogService({origin,directory,tenant,example,demoEnabled,dire
       // The console publishes its own directory records. It cannot speak for a third-party server card.
       for(const {status,listing:p} of directory.list(tenant)){
         if(status!=='verified'||p.visibility!=='public')continue
-        for(const s of p.services)items.push({identifier:urn+'listing/'+p.domain+'/'+s.id,type:'application/json',
-          displayName:p.name+' · '+s.en,description:s.ar,tags:[p.category,s.effect,...p.languages,...p.countries,...s.keywords],
-          representativeQueries:[s.en,s.ar],data:{domain:p.domain,endpoint:'https://'+p.domain+(p.mcpPath??'/mcp'),protocol:'mcp',
+        const endpoint=providerEndpoint(p,origin)
+        if(!endpoint)continue
+        for(const s of p.services){
+          const labels=[s.en,s.ar,...Object.values(s.descriptions??{})].filter(Boolean)
+          items.push({identifier:urn+'listing/'+p.domain+'/'+s.id,type:'application/json',
+          displayName:p.name+' · '+labels[0],description:labels[1]??labels[0],tags:[p.category,s.effect,...p.languages,...p.countries,...s.keywords],
+          representativeQueries:labels,data:{domain:p.domain,endpoint,protocol:'mcp',
             auth:p.auth,id:s.id,approval:s.approval,delegation:s.delegation}})
+        }
       }
       return aiCatalog(items)
     }}

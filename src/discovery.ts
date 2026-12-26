@@ -1,3 +1,4 @@
+import {searchTerms} from './search-terms.ts'
 import {createHash} from 'node:crypto'
 import {z} from 'zod'
 
@@ -23,8 +24,7 @@ const request=z.strictObject({
   pageSize:z.number().int().min(1).max(100).default(10),pageToken:z.string().max(128).optional()
 })
 function words(s:string){
-  return new Set(s.normalize('NFKC').toLowerCase().replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا')
-    .split(/[^\p{L}\p{N}]+/u).map(t=>t.replace(/^ال/,'')).filter(t=>t&&!['a','in','the','and','for','of','me','find','show','في','من','عن','لي','ابحث'].includes(t)))
+  return new Set(searchTerms(s).filter(t=>t&&!['a','in','the','and','for','of','me','find','show','في','من','عن','لي','ابحث'].includes(t)))
 }
 // Static name and wildcard selectors only. Never evaluate expressions or fetch a remote context.
 function selectors(key:string){

@@ -134,3 +134,40 @@ test('the optional Revel example matches customer keywords and exposes only its 
     assert.equal(result.items[0].endpoint,'https://revel.eh4.me/')
   }
 })
+
+test('hosted listings use the console gateway and accept localized descriptions without English or Arabic',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anf-locales-'),key=randomUUID(),owner=createHash('sha256').update(key).digest('hex')
+  let proof=''
+  const s=consoleApp({dir,owner,directoryA2a:true,resolveTxt:async()=>[[proof]]})
+  const server=s.app.listen(0,'127.0.0.1');await once(server,'listening')
+  t.after(()=>{server.close();s.close();rmSync(dir,{recursive:true,force:true})})
+  const host='http://127.0.0.1:'+server.address().port
+  let cookie=''
+  const post=async(path,body,status=200)=>{
+    const headers={'content-type':'application/json',...(path.startsWith('/admin/')?{origin,cookie}:{})}
+    const r=await fetch(host+path,{method:'POST',headers,body:JSON.stringify(body)})
+    assert.equal(r.status,status,path)
+    if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+    return r.json()
+  }
+  await post('/admin/login',{key})
+  const descriptions={fr:'Billets de train','zh-Hant':'搜尋火車票',ja:'鉄道の予約',hi:'रेलवे टिकट',th:'จองตั๋วรถไฟ',fil:'Tren sa Maynila','pt-BR':'Passagens de trem'}
+  const record={...provider,visibility:'public',hosted:true,languages:['fil','pt-br'],services:[{
+    id:'rail.find',effect:'read',approval:false,delegation:false,keywords:['rail'],descriptions
+  }]}
+  for(const patch of [{hosted:'https://attacker.invalid'},{auth:'none'},{mcpPath:'/mcp'},{languages:['bad tag']}])
+    await post('/admin/registrystart',{record:{...record,...patch}},400)
+  const challenge=await post('/admin/registrystart',{record})
+  proof=challenge.txt
+  await post('/admin/registrypublish',{id:challenge.id,confirm:true})
+  for(const query of ['billets','搜尋火車票','鉄道','टिकट','รถไฟ','Maynila','passagens']){
+    const {result}=await post('/registry/v1/search',{query})
+    assert.equal(result.total,1,query)
+    assert.equal(result.items[0].endpoint,origin+'/mcp')
+    assert.deepEqual(result.items[0].descriptions,descriptions)
+    assert.ok(JSON.stringify(await post('/search',{query:{text:query}})).includes('rail.find'),query)
+  }
+  for(const language of ['fil','pt','pt-BR'])
+    assert.equal((await post('/registry/v1/search',{query:'*',language})).result.total,1)
+  assert.equal((await post('/registry/v1/search',{query:'*',language:'ja'})).result.total,0)
+})
