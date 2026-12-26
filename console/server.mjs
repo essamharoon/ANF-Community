@@ -1,7 +1,7 @@
 import {reservationEngine} from './booking.mjs'
 import {revelClient} from './revel-access.mjs'
 import {installAssistant} from './assistant.mjs'
-import {mountMcp} from './mcp.mjs'
+import {mountMcp,fanProfile,fanPermissions} from './mcp.mjs'
 import {discover} from './discover.mjs'
 import {publisher,syncMode} from '../scripts/gateway/sync.mjs'
 import {deployment} from './deployment.mjs'
@@ -120,7 +120,10 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
     }
   })
   const proofs=new Map()
-  const agent=digest=>db.prepare("SELECT id,name,permissions,expires FROM agents WHERE digest=? AND revoked IS NULL AND expires>?").get(digest,Date.now())
+  const bookingAgent=process.env.ANF_REVEL_FREE_AGENT
+  const agent=digest=>digest===fanProfile?
+    fanPermissions(db.prepare("SELECT id,permissions,expires FROM agents WHERE id=? AND revoked IS NULL AND expires>?").get(bookingAgent,Date.now()),live.flows):
+    db.prepare("SELECT id,name,permissions,expires FROM agents WHERE digest=? AND revoked IS NULL AND expires>?").get(digest,Date.now())
   const identity={async verify(c){
     if(c.startsWith('delegated_'))return access.verify(c)
     const grant=flow.verify(c)
@@ -236,7 +239,6 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   })
   app.use(stats.record)
   app.use(traffic(proxy))
-  const bookingAgent=process.env.ANF_REVEL_FREE_AGENT
   const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
