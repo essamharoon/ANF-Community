@@ -1,3 +1,4 @@
+import {reviewedTerm} from './card-terms.mjs'
 import {cardLanguages} from './public/card-renderer.js'
 import {request} from 'node:http'
 import {lookup} from 'node:dns/promises'
@@ -100,16 +101,17 @@ export function cardTranslator(env={},send){
           .replace(/ (on|in|with|by)(?= *[.↗…]| *$)/g,'').trim()
       })
       const prepared=unbranded.map(s=>quantities.get(s)||prompts.get(s)||s)
-      const common=[],custom=[]
+      const common=[],custom=[],translated=Object.create(null)
       prepared.forEach((text,i)=>{
-        if(text)(Object.hasOwn(ja,original[i])?common:custom).push(text)
+        const reviewed=reviewedTerm(lang.language,text)
+        if(reviewed)translated[text]=reviewed
+        else if(text)(Object.hasOwn(ja,original[i])?common:custom).push(text)
       })
       const batches=[]
       for(const list of local?[common,custom]:[[...common,...custom]]){
         const unique=[...new Set(list)]
         for(let i=0;i<unique.length;i+=24)batches.push(unique.slice(i,i+24))
       }
-      const translated={}
       // Keep cold calls bounded and reuse identical batches across designs.
       let finished=false,timer
       async function next(){
