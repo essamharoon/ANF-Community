@@ -111,6 +111,16 @@ test('event cards request only their controls and keep the provider name intact'
   const v=await t.localize({locale:'ar',designs:{search:{title,actions:[{label:'Compare tickets'}]}}},'Example')
   assert.ok(calls.every(c=>c.q.length<=24))
   assert.ok(calls.flatMap(c=>c.q).every(s=>!s.includes('Example')&&!s.includes('Confirm free reservation')))
-  assert.equal(v.packs.ar[title],'ar Search events by name · Example')
-  assert.equal(v.packs.ar['Compare tickets'],'ar Compare tickets')
+  assert.equal(v.packs.ar[title],'ar Search for events by name · Example')
+  assert.equal(v.packs.ar['Compare tickets'],'ar Compare ticket prices')
+})
+
+test('quantities never enter translation, even when the provider drops placeholders',async()=>{
+  const calls=[]
+  const t=cardTranslator(endpoint,mock(calls))
+  const v=await t.localize({locale:'es',designs:{tickets:{title:'Tickets'}}})
+  assert.ok(!calls.flatMap(c=>c.q).some(s=>s.includes('{n}')))
+  assert.equal(v.packs.es['{n} ticket'],'es Number of tickets · {n}')
+  assert.equal(v.packs.es['Limit · {n} tickets per person'],'es Maximum tickets per person · {n}')
+  assert.equal(v.packs.es['Connect for free reservations'],'es Sign in to book free tickets')
 })
