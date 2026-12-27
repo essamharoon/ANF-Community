@@ -187,3 +187,9 @@ These do not belong in a normal Coolify deployment.
 | ANF_ALERT_* | console only | Alert destination and thresholds. See [routing](OPERATIONS.md#incident-routing). |
 
 Keep session, recovery and storage secrets separate. Never send them through a support conversation or build argument.
+
+### Self-hosted card translation
+
+Use `docker-compose.translate.yaml` in place of `docker-compose.yaml` for an opt-in private LibreTranslate worker. Keep the same project and console volumes when switching. Only the console needs a domain. Leave the translator without a domain or published ports. ANF permits HTTP only for the exact Compose peer `http://anf-translator:5000/translate` resolving to a private IPv4 address. All other endpoints retain the public HTTPS policy. No external API key is sent to this worker.
+
+The worker is limited to 2 CPUs and 3 GiB. First startup downloads models into the dedicated models volume. Set `ANF_TRANSLATE_MODELS` before installation to change the default `en,ar,fr,es,de,ja` selection. For new models on an existing volume use LibreTranslate's model update option during maintenance. Check translated controls in Card Studio after installation. A running container alone does not prove the language packs are ready. Unavailable translations fall back to source labels. Switching back to the original Compose file leaves card records intact.
