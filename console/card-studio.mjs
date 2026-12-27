@@ -34,7 +34,8 @@ function definitions(live,route,targets){
     return {...layoutOptions(kind,op,source,targets),id:scope+':'+kind,kind,provider:route.journey?'Revel':new URL(source.base).host,name,route:route.id,
       editableLabels:generic?keys:keys.filter(k=>['number','price','email'].includes(k)),
       fixed:keys.filter(k=>['price','email'].includes(k)&&!generic),optional:Object.keys(buttons).filter(k=>optional.has(k)),
-      defaults:{title,color:'#006b53',spacing:'standard',fields,actions}}
+      defaults:{...(['search','details','tickets','myTickets'].includes(kind)?{showSearch:kind==='search'}:{}),
+        ...(kind==='myTickets'?{showDemo:false}:{}),title,color:'#006b53',spacing:'standard',fields,actions}}
   })
 }
 function validate(spec,input){
@@ -56,7 +57,13 @@ function validate(spec,input){
   }
   const fields=items('fields')
   check(spec.kind!=='collection'||fields.some(f=>f.visible),'Show at least one field.')
-  return {...layout(spec,input.blocks,label),title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
+  const sections={}
+  for(const key of ['showSearch','showDemo']){
+    if(!Object.hasOwn(spec.defaults,key))continue
+    check(input[key]===undefined||typeof input[key]==='boolean','Invalid section visibility.')
+    sections[key]=input[key]??spec.defaults[key]
+  }
+  return {...sections,...layout(spec,input.blocks,label),title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
 }
 export function cardStudio({current,read,save,tx,log,action}){
   const key=id=>'card:'+id
