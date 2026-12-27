@@ -243,14 +243,14 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
-  const testMcp=mountMcp(app,{publishedCards:route=>publishedCards(route),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
+  const testMcp=mountMcp(app,{publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
   })
   app.get('/health/live',(_,res)=>res.json({ok:true,service:'anf-console',connected:config().connected,build:process.env.REVISION||'local'}))
-  const small=express.json({limit:16384,inflate:false}),large=express.json({limit:'4mb',inflate:false})
-  app.use('/admin',auth.guard,(req,res,next)=>(req.path==='/import'?large:small)(req,res,next),auth.authenticate)
+  const small=express.json({limit:16384,inflate:false}),cardBody=express.json({limit:'64kb',inflate:false}),large=express.json({limit:'4mb',inflate:false})
+  app.use('/admin',auth.guard,(req,res,next)=>(req.path==='/import'?large:req.path==='/card'?cardBody:small)(req,res,next),auth.authenticate)
   const action=(path,fn)=>app.post('/admin/'+path,async(req,res)=>{
     try{
       if(path==='change'&&['issuer','origin'].includes(req.body?.op))gate()

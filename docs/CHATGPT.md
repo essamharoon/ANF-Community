@@ -95,7 +95,7 @@ The workspace owner edits cards for connected providers.
 - **Save draft** stores a workspace-only edit. **Publish** makes the current
   design available to new MCP results. Existing chat messages retain the
   previous result. Refresh cached tool definitions once when upgrading from
-  the previous widget to `journeys-v8`.
+  the previous widget to `journeys-v9`.
 - **Version history → Load as draft** restores a design for review. Publish it
   to roll back. The console retains the latest 20 published versions per card.
 
@@ -103,3 +103,31 @@ Hiding fields affects presentation only. Change the approved API projection to
 restrict the data returned to an assistant. Card designs cannot add API fields,
 scripts, network destinations, tool permissions or actions. Remapping a route
 to a new provider or column schema starts a fresh design history.
+
+### Build a card without code
+
+1. Choose a provider and a published result. Select **New card**, give it a
+   heading and start from an empty canvas. The selected source supplies one
+   row per card. Ticket, confirmation and demo screens retain a required
+   service block containing the controls for that step.
+2. Drag blocks onto the canvas or click to add them. Select a block to bind an
+   approved field or type fixed text. Use half width for adjacent blocks,
+   arrow controls to reorder, and Undo or Redo to revise the layout. Date
+   blocks format a UTC calendar date. Use a normal field for exact timestamps.
+3. For example, on Revel Event search add **Heading** → **name**, **Date** →
+   **start**, **API field** → **city**, then add **Action** and select the
+   ticket options read. Bind the event search argument to **name**. Choose
+   **Ask the viewer** for an argument that needs user input.
+4. Choose **Preview** and try **Test mapping**. This uses sample values and
+   never calls the provider. In ChatGPT, a read can display another result.
+   A proposal requires the viewer to review and send it, followed by owner
+   review in Workflows. A button cannot initiate an arbitrary HTTP request.
+5. Save a draft or use **Saved cards → Save a copy** to keep up to 20 named
+   designs per source. Loading a copy replaces the working draft. Publishing
+   replaces the one live layout for this result. Each layout supports up to
+   24 blocks. The library and published history are independent.
+
+The picker lists shared reads and approved proposals on the same API origin.
+Personal and protected screens keep their built-in actions. Only tools in
+the viewer's grant appear in a live card. If an action changes, reselect
+its mapping. Event artwork uses the approved Revel media source.

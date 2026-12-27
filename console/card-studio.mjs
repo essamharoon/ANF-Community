@@ -1,4 +1,5 @@
-import {createHash} from 'node:crypto'
+import {destinations,layoutOptions,layout,bindActions} from './card-layout.mjs'
+import {randomUUID,createHash} from 'node:crypto'
 import {check} from './connectors.mjs'
 
 // Only approved read routes have a card. Nested screens belong to their parent
@@ -17,7 +18,7 @@ const screens={
 const nested={tickets:['review','receipt'],myTickets:['pass','resell','transfer']}
 const labels={image:'Event artwork',number:'Ticket no.',price:'Resale price (SAR)',email:'Recipient email',start:'Start time',end:'End time',tier:'Category'}
 const optional=new Set(['details','tickets','resell','transfer','view'])
-function definitions(live,route){
+function definitions(live,route,targets){
   if(route.proposal)return []
   const source=(route.flow?live.flows:live.apps).find(x=>x.id===route.app)
   if(!source)return []
@@ -30,7 +31,7 @@ function definitions(live,route){
     const fields=keys.map(key=>({key,label:generic?key.replaceAll('_',' '):labels[key]||key[0].toUpperCase()+key.slice(1),visible:true}))
     const actions=Object.entries(buttons).map(([key,label])=>({key,label,visible:true}))
     const title=kind===type?route.title:({pass:'My ticket',review:'Review reservation',receipt:'Reservation confirmed'})[kind]||name
-    return {id:scope+':'+kind,kind,provider:route.journey?'Revel':new URL(source.base).host,name,route:route.id,
+    return {...layoutOptions(kind,op,source,targets),id:scope+':'+kind,kind,provider:route.journey?'Revel':new URL(source.base).host,name,route:route.id,
       editableLabels:generic?keys:keys.filter(k=>['number','price','email'].includes(k)),
       fixed:keys.filter(k=>['price','email'].includes(k)&&!generic),optional:Object.keys(buttons).filter(k=>optional.has(k)),
       defaults:{title,color:'#006b53',spacing:'standard',fields,actions}}
@@ -55,22 +56,38 @@ function validate(spec,input){
   }
   const fields=items('fields')
   check(spec.kind!=='collection'||fields.some(f=>f.visible),'Show at least one field.')
-  return {title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
+  return {...layout(spec,input.blocks,label),title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
 }
 export function cardStudio({current,read,save,tx,log,action}){
   const key=id=>'card:'+id
   const record=spec=>read(key(spec.id),{revision:0,history:[{version:1,at:null,design:spec.defaults}]})
-  const catalog=()=>current().extra.flatMap(route=>definitions(current(),route))
-  action('cards',()=>({cards:catalog().map(spec=>{
-    const {revision,history,draft}=record(spec)
-    return {...spec,revision,draft,published:history[0],versions:history.map(({version,at})=>({version,at}))}
-  })}))
-  action('card',({id,revision,op,design,version})=>tx(()=>{
+  function catalog(){
+    const live=current(),targets=destinations(live)
+    return live.extra.flatMap(route=>definitions(live,route,targets))
+  }
+  function summary(spec){
+    const {revision,history,draft,library=[]}=record(spec)
+    return {...spec,revision,draft,published:history[0],versions:history.map(({version,at,design})=>({version,at,title:design.title})),
+      library:library.map(({id,design})=>({id,title:design.title}))}
+  }
+  action('cards',()=>({cards:catalog().map(summary)}))
+  action('card',({id,revision,op,design,version,copy})=>tx(()=>{
     const spec=catalog().find(c=>c.id===id)
     check(spec,'Card mapping changed. Reload Card Studio.')
     const state=record(spec)
     check(revision===state.revision,'Another edit was saved. Reload Card Studio before continuing.')
-    check(['save','publish','restore','discard'].includes(op))
+    check(['save','publish','restore','discard','copy','load','remove'].includes(op))
+    state.library??=[]
+    if(op==='copy'){
+      check(state.library.length<20,'This source already has 20 saved cards.')
+      state.library.push({id:randomUUID(),design:validate(spec,design)})
+    }
+    if(op==='remove'||op==='load'){
+      const index=state.library.findIndex(c=>c.id===copy)
+      check(index!==-1,'Saved card unavailable.')
+      if(op==='load')state.draft=validate(spec,state.library[index].design)
+      else state.library.splice(index,1)
+    }
     if(op==='restore')state.draft=validate(spec,state.history.find(h=>h.version===version)?.design)
     if(op==='save')state.draft=validate(spec,design)
     if(op==='publish'){
@@ -81,7 +98,11 @@ export function cardStudio({current,read,save,tx,log,action}){
     state.revision++
     save(key(id),state)
     log('Owner','Card '+op+' · '+spec.name,'success',id)
-    return {revision:state.revision,draft:state.draft,published:state.history[0],versions:state.history.map(({version,at})=>({version,at}))}
+    return summary(spec)
   }))
-  return route=>Object.fromEntries(definitions(current(),route).map(spec=>[spec.kind,record(spec).history[0].design]))
+  return (route,tools=new Map())=>{
+    const live=current()
+    return Object.fromEntries(definitions(live,route,destinations(live)).map(spec=>
+      [spec.kind,bindActions(record(spec).history[0].design,spec,tools)]))
+  }
 }
