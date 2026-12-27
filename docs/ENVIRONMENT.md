@@ -177,6 +177,9 @@ These do not belong in a normal Coolify deployment.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | ANF_ENVIRONMENT | test | Labels readiness exports. Only the exact value production marks a production candidate. Keep evaluation deployments on test. |
+| ANF_CARD_LANGUAGE | empty | Default card language tag, e.g. fr-CA. Blank follows the host. A published card override takes priority. |
+| ANF_CARD_TRANSLATE_URL | empty | Trusted LibreTranslate-compatible HTTPS /translate endpoint for English UI copy. Enabling this sends labels, including custom text from drafts in preview. See [language and visibility](CHATGPT.md#language-and-visibility). |
+| ANF_CARD_TRANSLATE_KEY | empty | Optional server-side key for this translator only. |
 | ANF_CARD_TEAM | empty | Per-organization card viewer and draft editor digests. See [provider pilot](PROVIDER-PILOT.md). |
 | ANF_SESSION_KEY | empty | Optional 32 random bytes as 64 lowercase hex characters. Store separately per deployment. See [OAuth continuity](MCP.md#optional-session-continuity). |
 | ANF_READ_CAPACITY | 1 | Read and aggregate rate multiplier, 1 to 10. Benchmark before raising. |

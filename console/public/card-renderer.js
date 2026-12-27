@@ -1,6 +1,8 @@
 // Serialized into the sandbox. All authority stays with the host and server.
-export function mount(root=document,preview){
+export function cardLanguages(){
   const ja={
+    "{n} ticket":"{n}枚","{n} tickets":"{n}枚",
+    "Limit · {n} ticket per person":"お一人様{n}枚まで","Limit · {n} tickets per person":"お一人様{n}枚まで",
     "Search": "検索",
     "Event name": "イベント名",
     "Event or team name": "イベント名またはチーム名",
@@ -105,15 +107,64 @@ export function mount(root=document,preview){
     "Proposal outcome unknown. Check Workflows before retrying.": "提案の結果が不明です。再試行する前にワークフローをご確認ください。",
     "Pending owner review · ": "管理者の確認待ち · "
 }
-  let locale=preview?.locale||globalThis.window?.openai?.locale||globalThis.navigator?.language||'en'
-  let japanese=false
-  const tr=text=>japanese&&Object.hasOwn(ja,text)?ja[text]:text
-  function language(value){
-    if(typeof value==='string'&&value)locale=value
-    japanese=/^ja(?:-|$)/i.test(locale)
-    if(root.documentElement)root.documentElement.lang=japanese?'ja':'en'
+  function tag(value){
+    if(typeof value!=='string'||value.length>64||!value.trim())return ''
+    try{return Intl.getCanonicalLocales(value.trim())[0]||''}catch{return ''}
   }
-  language(locale)
+  // Only authored display copy, never data rows, handles or action identifiers.
+  function labels(designs){
+    const copy=new Set(Object.keys(ja))
+    for(const d of Object.values(designs)){
+      copy.add(d.title)
+      for(const x of [...(d.fields||[]),...(d.actions||[])])copy.add(x.label)
+      for(const b of d.blocks||[]){
+        copy.add(b.text)
+        copy.add(b.call?.title)
+        for(const arg of b.call?.args||[])copy.add(arg.label)
+      }
+    }
+    return [...copy].filter(x=>typeof x==='string'&&x.trim()&&x.length<=300)
+  }
+  async function device(code,designs){
+    const targetLanguage=tag(code)
+    if(!targetLanguage||!globalThis.Translator||/^en(-|$)/.test(targetLanguage))return {}
+    const pair={sourceLanguage:'en',targetLanguage}
+    const base=/^ja(-|$)/.test(targetLanguage)?ja:{}
+    const values=[]
+    let translator
+    try{
+      if(await globalThis.Translator.availability(pair)!=='available')return {}
+      translator=await globalThis.Translator.create(pair)
+      for(const text of labels(designs).slice(0,220)){
+        if(Object.hasOwn(base,text))continue
+        const t=await translator.translate(text)
+        if(t.trim()&&(!text.includes('{n}')||t.split('{n}').length===2))values.push([text,text.match(/^\s*/)[0]+t.trim()+text.match(/\s*$/)[0]])
+      }
+    }catch{/* Embedded hosts may disable translation. Keep the source copy. */}
+    finally{translator?.destroy?.()}
+    return values.length?{[targetLanguage]:{...base,...Object.fromEntries(values)}}:{}
+  }
+  return {ja,tag,labels,device}
+}
+
+export function mount(root=document,preview){
+  const {ja,tag}=cardLanguages()
+  let host=tag(preview?.locale)||tag(globalThis.window?.openai?.locale)||tag(globalThis.navigator?.language)||'en'
+  let locale,defaultLanguage=tag(preview?.defaultLanguage),packs=preview?.packs||{},dictionary={}
+  const tr=text=>typeof text==='string'&&Object.hasOwn(dictionary,text)?dictionary[text]:text
+  function language(config){
+    locale=tag(config?.language)||defaultLanguage||host
+    const lang=new Intl.Locale(locale)
+    dictionary=packs[locale]||(lang.language==='ja'?ja:{})
+    const el=root.documentElement||root.host
+    if(el){
+      el.lang=locale
+      el.dir=lang.getTextInfo?.().direction||lang.textInfo?.direction||(/^(Arab|Hebr|Thaa|Nkoo|Adlm|Rohg|Syrc)$/.test(lang.maximize().script)?'rtl':'ltr')
+      if(root.body)root.body.dir=el.dir
+    }
+  }
+  language()
+  const counted=(one,many,n)=>tr(n===1?one:many).replace('{n}',n.toLocaleString(locale))
   let designs={},design={}
   const action=(key,config=design)=>config?.actions?.find(item=>item.key===key)
   const visible=key=>design.fields?.find(item=>item.key===key)?.visible!==false
@@ -209,6 +260,7 @@ export function mount(root=document,preview){
     if(!Array.isArray(bits)||bits.length<21||bits.length>177||!bits.every(r=>r.length===bits.length&&/^[01]+$/.test(r)))return failed()
     opening=false
     design=designs.pass||{}
+    language(preview?.edit||design)
     if(list.dataset)list.toggleAttribute('data-custom',!!design.color&&design.color!=='#006b53')
     style(list,design)
     heading.textContent=tr(design.title||'My ticket')
@@ -218,7 +270,7 @@ export function mount(root=document,preview){
     const card=add(list,'article','','pass')
     cover(card,ticket)
     add(card,'h2',ticket.name)
-    add(card,'div',ticket.tier+' · '+new Date(ticket.start).toLocaleString(japanese?'ja-JP':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+tr(' Riyadh time'))
+    add(card,'div',ticket.tier+' · '+new Date(ticket.start).toLocaleString(locale==='en'?'en-GB':locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+tr(' Riyadh time'))
     if(ticket.reference)add(card,'small',tr('Booking reference'))
     if(ticket.reference)add(card,'code',ticket.reference)
     if(ticket.number&&visible('number'))add(card,'strong',field(design,'number',tr('Ticket no.'))+' '+ticket.number)
@@ -239,6 +291,7 @@ export function mount(root=document,preview){
     if(!demo&&(design.showDemo!==true||['resell','transfer'].every(k=>action(k)?.visible===false)))return
     const area=add(card,'div','','demo')
     function show(){
+      language(preview?.edit||design)
       area.replaceChildren()
       style(area,design)
       add(area,'small',tr('Demo actions'))
@@ -248,8 +301,9 @@ export function mount(root=document,preview){
     function simulate(key){
       area.replaceChildren()
       const resale=key==='resell', config=designs[key]||{}
+      language(preview?.edit||config)
       style(area,config)
-      add(area,'strong',(config.title||(resale?tr('Resell'):tr('Transfer')))+tr(' · Demo'))
+      add(area,'strong',(tr(config.title)||(resale?tr('Resell'):tr('Transfer')))+tr(' · Demo'))
       const prompt=add(area,'label',field(config,resale?'price':'email',resale?tr('Resale price (SAR)'):tr('Recipient email')))
       const entry=add(prompt,'input','')
       entry.type=resale?'text':'email'
@@ -306,7 +360,7 @@ export function mount(root=document,preview){
       return
     }
     const max=Number.isSafeInteger(row.limit)&&row.limit>0?Math.min(6,row.limit):6
-    if(row.limit)add(card,'small',japanese?'お一人様'+row.limit+'枚まで':'Limit · '+row.limit+' ticket'+(row.limit===1?'':'s')+' per person')
+    if(row.limit)add(card,'small',counted('Limit · {n} ticket per person','Limit · {n} tickets per person',row.limit))
     let n=1
     const group=add(card,'div','','stepper')
     const less=button(group,'−',()=>change(-1))
@@ -317,7 +371,7 @@ export function mount(root=document,preview){
       n=Math.min(max,Math.max(1,n+delta))
       less.disabled=n===1
       more.disabled=n===max
-      count.textContent=japanese?n+'枚':n+' ticket'+(n===1?'':'s')
+      count.textContent=counted('{n} ticket','{n} tickets',n)
       total.textContent=tr('Subtotal · ')+money(row.price,n,row.currency)
     }
     change(0)
@@ -354,15 +408,15 @@ export function mount(root=document,preview){
         if(config.showActions===false&&(!preview||preview.interactive)){cell.remove();continue}
         if(!b.call&&!preview){cell.remove();continue}
         const call=b.call||preview?.targets?.find(t=>t.id===b.target)
-        const btn=button(cell,b.text,()=>openAction(cell,{...b,call},row),b.primary?'primary':'secondary')
+        const btn=button(cell,tr(b.text),()=>openAction(cell,{...b,call},row),b.primary?'primary':'secondary')
         if(!call)btn.disabled=true
         continue
       }
       const raw=b.key&&Object.hasOwn(row,b.key)?row[b.key]:undefined
-      let value=b.key?(['number','boolean','string'].includes(typeof raw)?String(raw):'—'):b.text
-      if(b.type==='date'&&Number.isFinite(Date.parse(value)))value=new Date(value).toLocaleDateString(japanese?'ja-JP':undefined,{dateStyle:'medium',timeZone:'UTC'})
-      if(b.type==='number'&&value.trim()&&Number.isFinite(Number(value)))value=Number(value).toLocaleString(undefined,{maximumFractionDigits:6})
-      if(b.key&&b.text)add(cell,'small',b.text)
+      let value=b.key?(['number','boolean','string'].includes(typeof raw)?String(raw):'—'):tr(b.text)
+      if(b.type==='date'&&Number.isFinite(Date.parse(value)))value=new Date(value).toLocaleDateString(locale,{dateStyle:'medium',timeZone:'UTC'})
+      if(b.type==='number'&&value.trim()&&Number.isFinite(Number(value)))value=Number(value).toLocaleString(locale,{maximumFractionDigits:6})
+      if(b.key&&b.text)add(cell,'small',tr(b.text))
       add(cell,b.type==='heading'?'h2':b.type==='badge'?'span':'div',value)
     }
   }
@@ -373,9 +427,9 @@ export function mount(root=document,preview){
     const previous=cell.querySelector('.action-input')
     if(previous){previous.remove();return}
     const panel=add(cell,'div','','action-input')
-    add(panel,'strong',target.title)
+    add(panel,'strong',tr(target.title))
     const inputs=target.args.map(({name,label},i)=>{
-      const key=b.inputs[i],line=add(panel,'label',label)
+      const key=b.inputs[i],line=add(panel,'label',tr(label))
       const input=add(line,'input','')
       input.type='text'
       input.maxLength=500
@@ -407,16 +461,34 @@ export function mount(root=document,preview){
     button(panel,preview?tr('Test mapping'):target.proposal?tr('Send for owner review'):tr('Continue'),send,'primary')
     button(panel,tr('Cancel'),()=>panel.remove())
   }
+  let generation=0
+  function receive(data){
+    const id=++generation
+    const view=data?._meta?.['anf/view']
+    const code=tag(view?.designs?.[view.type]?.language)||tag(view?.defaultLanguage)||tag(view?.locale)||host
+    if(!globalThis.Translator||!view?.designs||view.packs?.[code]||/^en(-|$)/.test(code))return render(data)
+    const task=cardLanguages().device(code,view.designs)
+    Promise.race([task,new Promise(resolve=>setTimeout(()=>resolve({}),1800))]).then(local=>{
+      if(id!==generation||waiting||committing)return
+      view.packs={...view.packs,...local}
+      render(data)
+    })
+  }
   function render(data){
     const result=data?.structuredContent?.result
     const view=data?._meta?.['anf/view']||{}
-    language(preview?.locale||view.locale)
+    if(view.designs){
+      host=tag(preview?.locale)||tag(view.locale)||host
+      defaultLanguage=tag(view.defaultLanguage)||tag(preview?.defaultLanguage)
+      packs=view.packs||preview?.packs||{}
+    }
     if(!Array.isArray(result?.rows))return failed()
     if(data._meta?.['anf/actions'])actions=data._meta['anf/actions']
     else if(!['review','receipt'].includes(result.kind))actions={}
     if(view.designs)designs=view.designs
     const kind=['review','receipt'].includes(result.kind)?result.kind:view.type
     design=designs[kind]||{}
+    language(preview?.edit||design)
     if(list.dataset)list.toggleAttribute('data-custom',!!design.color&&design.color!=='#006b53')
     style(list,design)
     style(form,design)
@@ -481,7 +553,7 @@ export function mount(root=document,preview){
       cover(card,row)
       add(card,'h2',row.event||row.name||'Revel')
       if(row.name&&row.event)add(card,'strong',row.name,'tier')
-      if(row.start&&visible("start"))add(card,'div',Number.isFinite(Date.parse(row.start))?new Date(row.start).toLocaleString(japanese?'ja-JP':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+tr(' Riyadh time'):row.start)
+      if(row.start&&visible("start"))add(card,'div',Number.isFinite(Date.parse(row.start))?new Date(row.start).toLocaleString(locale==='en'?'en-GB':locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+tr(' Riyadh time'):row.start)
       const location=['venue','city'].filter(visible).map(k=>row[k]).filter(Boolean)
       if(location.length)add(card,'div',location.join(' · '))
       for(const k of ['address','status','tier','reference'])if(row[k]&&visible(k))add(card,'div',k==='status'?tr(row[k]):row[k])
@@ -535,11 +607,11 @@ export function mount(root=document,preview){
     if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
     const d=e.data
     if(d.id===1&&d.result){
-      language(d.result.hostContext?.locale)
+      host=tag(d.result.hostContext?.locale)||host
       notify('ui/notifications/initialized',{})
     }
-    if(d.method==='ui/notifications/host-context-changed')language(d.params?.locale)
-    if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)render(d.params)
+    if(d.method==='ui/notifications/host-context-changed')host=tag(d.params?.locale)||host
+    if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)receive(d.params)
     if(waiting&&d.id===waiting){
       if(proposalPending){
         if(d.error||d.result?.isError||!d.result?.structuredContent?.result?.reference)return failed()
@@ -576,7 +648,7 @@ export function mount(root=document,preview){
       }
       waiting=0
       committing=false
-      render(d.result)
+      receive(d.result)
     }
   })
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>notify('ui/notifications/size-changed',

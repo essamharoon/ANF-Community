@@ -1,0 +1,70 @@
+import {cardLanguages} from './public/card-renderer.js'
+import {outbound} from './outbound.mjs'
+
+const {ja,tag,labels}=cardLanguages()
+
+// A deployment can opt in to a trusted LibreTranslate-compatible server.
+// Cache by exact copy and target. A failed translation never retries a tool.
+export function cardTranslator(env={},send=outbound){
+  const defaultLanguage=tag(env.ANF_CARD_LANGUAGE)
+  if(env.ANF_CARD_LANGUAGE?.trim()&&!defaultLanguage)throw Error('Invalid ANF_CARD_LANGUAGE')
+  const endpoint=env.ANF_CARD_TRANSLATE_URL
+  const cache=new Map()
+  let running=0
+  async function translate(target,q){
+    const key=JSON.stringify([target,q])
+    const hit=cache.get(key)
+    if(hit&&hit.until>Date.now())return hit.work
+    if(running>=4)return {}
+    if(cache.size>=64)cache.delete(cache.keys().next().value)
+    const entry={until:Date.now()+3600000}
+    cache.set(key,entry)
+    running++
+    entry.work=(async()=>{
+      try{
+        const payload=Buffer.from(JSON.stringify({source:'en',target,q,format:'text',api_key:env.ANF_CARD_TRANSLATE_KEY||undefined}))
+        const res=await send(new URL(endpoint),AbortSignal.timeout(2500),{method:'POST',payload,
+          headers:{Accept:'application/json','Content-Type':'application/json','Content-Length':payload.length}})
+        if(res.statusCode!==200){res.destroy();throw Error()}
+        let size=0
+        const chunks=[]
+        for await(const chunk of res){
+          if((size+=chunk.length)>65536)throw Error()
+          chunks.push(chunk)
+        }
+        const {translatedText:out}=JSON.parse(Buffer.concat(chunks))
+        if(!Array.isArray(out)||out.length!==q.length)throw Error()
+        return Object.fromEntries(q.map((s,i)=>[s,out[i]]).filter(([s,t])=>typeof t==='string'&&t.trim()&&
+          t.length<=600&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(t)&&(!s.includes('{n}')||t.split('{n}').length===2))
+          .map(([s,t])=>[s,s.match(/^\s*/)[0]+t.trim()+s.match(/\s*$/)[0]]))
+      }catch{entry.until=Date.now()+30000;return {}}
+      finally{running--}
+    })()
+    return entry.work
+  }
+  async function localize(view){
+    const {designs,locale}=view
+    if(defaultLanguage)view.defaultLanguage=defaultLanguage
+    if(!endpoint)return view
+    const packs={}
+    const groups=new Map()
+    for(const [key,d] of Object.entries(designs)){
+      const code=tag(d.language)||defaultLanguage||tag(locale)
+      if(!code||new Intl.Locale(code).language==='en')continue
+      if(!groups.has(code))groups.set(code,{})
+      groups.get(code)[key]=d
+    }
+    await Promise.all([...groups].map(async([code,group])=>{
+      const lang=new Intl.Locale(code)
+      const target=lang.language==='zh'&&lang.maximize().script==='Hant'?'zt':lang.language
+      const base=target==='ja'?ja:{}
+      const q=labels(group).filter(s=>!Object.hasOwn(base,s)).slice(0,220)
+      if(!q.length)return
+      const result=await translate(target,q)
+      if(Object.keys(result).length)packs[code]={...base,...result}
+    }))
+    if(Object.keys(packs).length)view.packs=packs
+    return view
+  }
+  return {defaultLanguage,enabled:!!endpoint,localize}
+}
