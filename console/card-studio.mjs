@@ -1,3 +1,4 @@
+import {revelSections} from './revel-cards.mjs'
 import {destinations,layoutOptions,layout,bindActions} from './card-layout.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 import {check} from './connectors.mjs'
@@ -31,11 +32,14 @@ function definitions(live,route,targets){
     const fields=keys.map(key=>({key,label:generic?key.replaceAll('_',' '):labels[key]||key[0].toUpperCase()+key.slice(1),visible:true}))
     const actions=Object.entries(buttons).map(([key,label])=>({key,label,visible:true}))
     const title=kind===type?route.title:({pass:'My ticket',review:'Review reservation',receipt:'Reservation confirmed'})[kind]||name
-    return {...layoutOptions(kind,op,source,targets),id:scope+':'+kind,kind,provider:route.journey?'Revel':new URL(source.base).host,name,route:route.id,
+    const sections=generic?[
+      {key:'filterRows',label:'Search displayed results',initial:false},
+      {key:'showActions',label:'Show custom action buttons',initial:true}
+    ]:revelSections(kind)
+    return {sections,...layoutOptions(kind,op,source,targets),id:scope+':'+kind,kind,provider:route.journey?'Revel':new URL(source.base).host,name,route:route.id,
       editableLabels:generic?keys:keys.filter(k=>['number','price','email'].includes(k)),
       fixed:keys.filter(k=>['price','email'].includes(k)&&!generic),optional:Object.keys(buttons).filter(k=>optional.has(k)),
-      defaults:{...(['search','details','tickets','myTickets'].includes(kind)?{showSearch:kind==='search'}:{}),
-        ...(kind==='myTickets'?{showDemo:false}:{}),title,color:'#006b53',spacing:'standard',fields,actions}}
+      defaults:{...Object.fromEntries(sections.map(x=>[x.key,x.initial])),title,color:'#006b53',spacing:'standard',fields,actions}}
   })
 }
 function validate(spec,input){
@@ -55,16 +59,19 @@ function validate(spec,input){
       return {key:v.key,label:field&&!spec.editableLabels.includes(v.key)?original.label:label(v.label),visible:v.visible}
     })
   }
+  if(spec.kind==='template'&&input.blocks!==undefined)check(Array.isArray(input.blocks)&&input.blocks.every(b=>['text','heading','badge','space','divider'].includes(b.type)),'Use static blocks before binding a source.')
   const fields=items('fields')
   check(spec.kind!=='collection'||fields.some(f=>f.visible),'Show at least one field.')
   const sections={}
-  for(const key of ['showSearch','showDemo']){
-    if(!Object.hasOwn(spec.defaults,key))continue
+  for(const {key} of spec.sections){
     check(input[key]===undefined||typeof input[key]==='boolean','Invalid section visibility.')
     sections[key]=input[key]??spec.defaults[key]
   }
   return {...sections,...layout(spec,input.blocks,label),title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
 }
+const scratch={id:'standalone',route:'unbound',kind:'template',provider:'Unbound designs',name:'Blank canvas',
+  sections:[],bindings:[],targets:[],fixed:[],optional:[],editableLabels:[],locked:false,artwork:false,
+  defaults:{title:'Untitled card',color:'#006b53',spacing:'standard',fields:[],actions:[],blocks:[]}}
 export function cardStudio({current,read,save,tx,log,action}){
   const key=id=>'card:'+id
   const record=spec=>read(key(spec.id),{revision:0,history:[{version:1,at:null,design:spec.defaults}]})
@@ -73,18 +80,40 @@ export function cardStudio({current,read,save,tx,log,action}){
     return live.extra.flatMap(route=>definitions(live,route,targets))
   }
   function summary(spec){
-    const {revision,history,draft,library=[]}=record(spec)
-    return {...spec,revision,draft,published:history[0],versions:history.map(({version,at,design})=>({version,at,title:design.title})),
+    const {revision,history,draft,variants=[],library=[]}=record(spec)
+    return {...spec,revision,draft,variants,published:history[0],versions:history.map(({version,at,design})=>({version,at,title:design.title})),
       library:library.map(({id,design})=>({id,title:design.title}))}
   }
-  action('cards',()=>({cards:catalog().map(summary)}))
-  action('card',({id,revision,op,design,version,copy},res)=>tx(()=>{
-    const spec=catalog().find(c=>c.id===id)
+  action('cards',()=>({cards:catalog().map(summary),scratch:summary(scratch)}))
+  action('card',({id,revision,op,design,version,copy,variant,title,template},res)=>tx(()=>{
+    const spec=id===scratch.id?scratch:catalog().find(c=>c.id===id)
     check(spec,'Card mapping changed. Reload Card Studio.')
     const state=record(spec)
     check(revision===state.revision,'Another edit was saved. Reload Card Studio before continuing.')
-    check(['save','publish','restore','discard','copy','load','remove'].includes(op))
+    check(['create','deletevariant','save','publish','restore','discard','copy','load','remove'].includes(op))
     state.library??=[]
+    state.variants??=[]
+    const selected=state.variants.find(x=>x.id===variant)
+    if(variant!==undefined)check(selected&&['save','publish','deletevariant','copy'].includes(op),'Choose a saved design.')
+    if(spec===scratch)check(op==='create'||selected&&['save','deletevariant'].includes(op),'Bind a data source before publishing.')
+    if(op==='create'){
+      check(state.variants.length<20,'This source already has 20 designs.')
+      const clean=validate(spec,{...spec.defaults,title,blocks:undefined})
+      check(!state.variants.some(x=>x.design.title===clean.title),'Choose another card name.')
+      clean.blocks=spec.locked?[{type:'native',span:2,align:'start'}]:[]
+      if(template){
+        const base=record(scratch).variants?.find(x=>x.id===template)?.design
+        check(base?.blocks?.length&&spec!==scratch,'Choose a saved template with content.')
+        const blocks=[...base.blocks,...clean.blocks]
+        Object.assign(clean,validate(spec,{...clean,color:base.color,spacing:base.spacing,blocks}))
+      }
+      state.variants.push({id:randomUUID(),design:clean})
+    }
+    if(op==='deletevariant'){
+      check(selected,'Choose a saved design.')
+      state.variants=state.variants.filter(x=>x!==selected)
+    }
+    if(selected&&['save','publish'].includes(op))selected.design=validate(spec,design)
     if(op==='copy'){
       check(state.library.length<20,'This source already has 20 saved cards.')
       state.library.push({id:randomUUID(),design:validate(spec,design)})
@@ -96,12 +125,12 @@ export function cardStudio({current,read,save,tx,log,action}){
       else state.library.splice(index,1)
     }
     if(op==='restore')state.draft=validate(spec,state.history.find(h=>h.version===version)?.design)
-    if(op==='save')state.draft=validate(spec,design)
+    if(op==='save'&&!selected)state.draft=validate(spec,design)
     if(op==='publish'){
       state.history.unshift({version:state.history[0].version+1,at:Date.now(),design:validate(spec,design)})
       state.history.length=Math.min(20,state.history.length)
     }
-    if(op==='publish'||op==='discard')delete state.draft
+    if(op==='publish'&&!selected||op==='discard')delete state.draft
     state.revision++
     save(key(id),state)
     log(res?.locals?.member?'Team '+res.locals.member.id:'Owner','Card '+op+' · '+spec.name,'success',id)

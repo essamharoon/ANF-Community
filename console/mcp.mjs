@@ -383,14 +383,14 @@ export function mountMcp(app,{grants,publishedCards=()=>({}),bookingAgent,reserv
           Object.assign(actions,bookingActions)
         }else if(canRequestBooking())actions.access=accessTool.name
         const lines=result.rows.map(row=>Object.entries(row).map(([k,v])=>k+' · '+String(v).replace(/[\r\n]+/g,' ')).join(' | '))
-        const meta=presentation(route,result,actions,designs)
+        const meta=presentation(route,result,actions,designs,params._meta?.['openai/locale'])
         if(privateList&&owned.length){
           actions.view=ticketView.name
           meta['anf/handles']=owned.map(t=>t.status==='active'&&t.id?handle(t.id):null)
         }
         return {_meta:meta,structuredContent:{result},content:[{type:'text',text:[result.message,...lines,result.open,...(result.actions||[]).map(a=>a.name+' · '+a.open)].filter(Boolean).join('\n')}]}
       }
-      return {...(!route.proposal?{_meta:presentation(route,result,{},designs)}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
+      return {...(!route.proposal?{_meta:presentation(route,result,{},designs,params._meta?.['openai/locale'])}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
     })
     // Internal, request-only proof. OAuth tokens never work as REST keys.
     proofs.set(credential,session.digest)

@@ -39,7 +39,7 @@ export function cardTeam(setting,log){
       return res.json({ok:true})
     }
     if(req.path==='/state')return res.json({member})
-    if(req.path==='/cards'||(req.path==='/card'&&member.role==='editor'&&req.body.op==='save'))return next()
+    if(req.path==='/cards'||(req.path==='/card'&&member.role==='editor'&&['create','save'].includes(req.body.op)))return next()
     log('Team '+member.id,'Restricted workspace operation','denied')
     return res.status(403).json({error:'This team role cannot perform that operation.'})
   }

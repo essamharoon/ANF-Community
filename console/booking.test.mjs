@@ -282,3 +282,32 @@ test('lost response and mismatched receipts cannot turn into a second dispatch o
     assert.deepEqual(requests,['quote','confirm'])
   }
 })
+
+test('Japanese embedded booking translates controls but preserves API bindings and proof',async()=>{
+  const element=()=>({children:[],append(child){this.children.push(child)},replaceChildren(){this.children=[]}})
+  const main=element(),form=element(),header=element(),info=element(),messages=[]
+  const parent={postMessage:m=>messages.push(m)}
+  let emit
+  runInNewContext(html.split('<script>')[1].split('</script>')[0],{
+    parent,window:{addEventListener:(_,f)=>emit=data=>f({source:parent,data:{jsonrpc:'2.0',...data}})},
+    document:{querySelector:n=>({main,form,header})[n],getElementById:()=>info,createElement:element}
+  })
+  const nodes=e=>[e,...e.children.flatMap(nodes)]
+  const find=text=>nodes(main).find(n=>n.textContent===text)
+  const result={rows:[{name:'General',event:'M01',price:'0.00',price_type:'fixed',currency:'SAR',can_purchase:true}]}
+  const meta=presentation({journey:'tickets',title:'Ticket options by event name'},result,actions,{},'ja-JP')
+  emit({method:'ui/notifications/tool-result',params:{structuredContent:{result},_meta:meta}})
+  assert.equal(header.textContent,'チケットの選択')
+  find('+').onclick()
+  assert.ok(find('2枚'))
+  find('無料予約の内容を確認').onclick()
+  assert.deepEqual({...messages.at(-1).params.arguments},selection)
+  const {quote,confirm}=setup()
+  const review=await quote()
+  emit({id:messages.at(-1).id,result:review})
+  find('無料予約を確定').onclick()
+  const req=messages.at(-1)
+  assert.equal(req.params.arguments.confirmation,review._meta['anf/confirmation'])
+  emit({id:req.id,result:await confirm(req.params.arguments.confirmation)})
+  assert.ok(find('予約が確定しました')&&find('ABC'))
+})

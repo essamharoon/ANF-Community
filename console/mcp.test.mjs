@@ -254,7 +254,7 @@ for(const [name,redirect_uri] of [
   assert.equal(tools[0].annotations.readOnlyHint,true)
   assert.deepEqual(tools[0].inputSchema.required,Object.keys(input))
   assert.equal((await client.callTool({name:'unknown',arguments:{}})).isError,true)
-  const result=await client.callTool({name:tools[0].name,arguments:input})
+  const result=await client.callTool({name:tools[0].name,arguments:input,_meta:{'openai/locale':'ja-JP'}})
   assert.match(JSON.stringify(result),/Hello/)
   assert.doesNotMatch(JSON.stringify(result),/hidden|private/)
   if(name==='Workflows'){
@@ -263,6 +263,7 @@ for(const [name,redirect_uri] of [
     assert.ok(!JSON.stringify(result).includes(secret))
   }
   if(name==='Revel'){
+    assert.equal(result._meta['anf/view'].locale,'ja-JP')
     assert.equal(result.structuredContent.result.rows.length,2)
     assert.deepEqual(result._meta['anf/actions'],{search:tools[0].name,tickets:tools[1].name})
     assert.doesNotMatch(JSON.stringify(result),/SECRET|test-private|internal/)
@@ -453,4 +454,17 @@ test('Personal grants expire and cannot be used outside an authorized MCP reques
   await assert.rejects(asFan({token:'expired',expires:Date.now()-1},()=>true,read))
   await assert.rejects(asFan({token:'removed',expires:Date.now()+60000},()=>false,read))
   assert.equal(seen,0)
+})
+
+if(process.env.ANF_BROWSER_CHECK==='1')for(const width of [1440,375])test('Full console navigation '+width,async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anf-browser-'),origin='https://console.example.org'
+  const key=randomBytes(32).toString('hex'),owner=createHash('sha256').update(key).digest('hex')
+  const instance=consoleApp({dir,origin,owner})
+  const server=instance.app.listen(0,'127.0.0.1')
+  await new Promise(r=>server.once('listening',r))
+  t.after(()=>{server.closeAllConnections();server.close();instance.close();rmSync(dir,{recursive:true,force:true})})
+  const host='http://127.0.0.1:'+server.address().port
+  const r=await fetch(host+'/admin/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({key})})
+  const {testConsole}=await import('../test/cards-browser.mjs')
+  await testConsole({host,origin,cookie:r.headers.get('set-cookie').split(';')[0],width})
 })
