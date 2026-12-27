@@ -71,6 +71,9 @@ export async function mountCards(node,{api,esc:e,toast}){
         <div class="apart"><h2>${e(card.name)}</h2><span class="cs-live">Live · v${card.published.version}</span></div>
         <small id="csStatus" role="status"></small>
         <label>Heading${input('title',draft.title,'Heading')}</label>
+        ${['showSearch','showDemo'].filter(key=>key in card.defaults).map(key=>`
+          <label class="row check"><input type="checkbox" data-prop="${key}" ${(draft[key]??card.defaults[key])?'checked':''}>
+          ${key==='showSearch'?'Show event search':'Show demo actions'}</label>`).join('')}
         <div id="csBlocks" class="stack tight"></div>
         <details><summary>Appearance</summary>
         <div class="cs-style"><label>Accent<input type="color" data-prop="color" value="${e(draft.color)}"></label>
@@ -124,7 +127,18 @@ export async function mountCards(node,{api,esc:e,toast}){
       if(!t.dataset.prop)return
       const [k,i,f]=t.dataset.prop.split('.')
       if(f)draft[k][i][f]=f==='visible'?t.checked:t.value
-      else draft[k]=t.value
+      else draft[k]=t.type==='checkbox'?t.checked:t.value
+      if(card.kind==='myTickets'&&k==='actions'&&f==='visible'&&draft.actions[i].key!=='view'){
+        draft.showDemo=draft.actions.some(a=>a.key!=='view'&&a.visible)
+        get('[data-prop="showDemo"]').checked=draft.showDemo
+      }
+      if(k==='showDemo'&&t.checked&&draft.actions.every(a=>a.key==='view'||!a.visible)){
+        draft.actions.forEach((a,index)=>{
+          if(!['resell','transfer'].includes(a.key))return
+          a.visible=true
+          get('[data-prop="actions.'+index+'.visible"]').checked=true
+        })
+      }
       preview()
     }
     node.onclick=async({target})=>{

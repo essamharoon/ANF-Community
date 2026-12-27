@@ -129,7 +129,15 @@ test('Embedded selection → review → confirmation → receipt uses host tool 
   assert.equal(messages.at(-1).params.url,paid.rows[0].open)
   const demoStart=messages.length
   const tickets={kind:'personal',rows:[{name:'M15',status:'active'},{name:'M01',status:'cancelled'}]}
-  emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:tickets},_meta:presentation({journey:'myTickets'},tickets,{})}})
+  const showTickets=design=>emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:tickets},
+    _meta:presentation({journey:'myTickets'},tickets,{search:'events'},{myTickets:design})}})
+  showTickets({})
+  assert.equal(form.hidden,true)
+  assert.ok(!find('Demo actions')&&!find('Resell')&&!find('Transfer'))
+  showTickets({showSearch:true,showDemo:true,actions:['resell','transfer'].map(key=>({key,visible:false}))})
+  assert.equal(form.hidden,false)
+  assert.ok(!find('Demo actions'))
+  showTickets({showDemo:true})
   for(const action of ['Resell','Transfer']){
     assert.equal(nodes(main).filter(n=>n.textContent===action).length,1)
     find(action).onclick()

@@ -123,7 +123,7 @@ export function mount(root=document,preview){
   }
   // Simulations are local. Never submit form values to the host or a provider.
   function ticketDemo(card,demo){
-    if(!demo&&['resell','transfer'].every(k=>action(k)?.visible===false))return
+    if(!demo&&(design.showDemo!==true||['resell','transfer'].every(k=>action(k)?.visible===false)))return
     const area=add(card,'div','','demo')
     function show(){
       area.replaceChildren()
@@ -300,7 +300,8 @@ export function mount(root=document,preview){
     if(list.dataset)list.toggleAttribute('data-custom',!!design.color&&design.color!=='#006b53')
     style(list,design)
     style(form,design)
-    form.hidden=!actions.search
+    form.hidden=!actions.search||!(design.showSearch??(kind==='search'))
+    if(form.hidden&&form.reset)form.reset()
     list.replaceChildren()
     heading.textContent=design.title||view.title||'Revel'
     info.textContent=(result.message||(result.rows.length?'':'No results.'))+(result.truncated?' Showing partial results.':'')

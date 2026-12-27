@@ -90,12 +90,17 @@ The workspace owner edits cards for connected providers.
 - Revel’s ticket selector also has a confirmation and receipt. My Tickets has
   separate View Ticket, Resell and Transfer screens. Configure available
   buttons and optional fields without changing permissions or booking rules.
+- In **My Tickets**, **Show event search** and **Show demo actions** are off
+  by default, including for older cards without those settings. Turn on demo
+  actions to show the simulation section. Under **Service settings → Actions**,
+  hide Resell or Transfer individually. Hiding both removes the whole section.
+  Event search starts enabled on Event search cards and requires a granted search tool.
 - Preview phone or wide layouts using sample values. The sample QR is inert.
   Resale and transfer remain local simulations in ChatGPT.
 - **Save draft** stores a workspace-only edit. **Publish** makes the current
   design available to new MCP results. Existing chat messages retain the
   previous result. Refresh cached tool definitions once when upgrading from
-  the previous widget to `journeys-v9`.
+  the previous widget to `journeys-v10`.
 - **Version history → Load as draft** restores a design for review. Publish it
   to roll back. The console retains the latest 20 published versions per card.
 
