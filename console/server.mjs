@@ -1,3 +1,4 @@
+import {launchReport} from './launch.mjs'
 import {cardStudio} from './card-studio.mjs'
 import {reservationEngine} from './booking.mjs'
 import {revelClient} from './revel-access.mjs'
@@ -22,7 +23,7 @@ import {modelToolCatalog,modelFormats} from '../src/model-tools.ts'
 import {validateDesign,relatedRead} from './public/views.js'
 import {inventory,prepareDraft,proposal,target,readResult,routesFor,compile,publicJSON} from './connectors.mjs'
 import express from 'express'
-import {randomBytes,randomUUID,createHash,timingSafeEqual} from 'node:crypto'
+import {randomBytes,randomUUID,createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {DatabaseSync} from 'node:sqlite'
 import {createHybrid} from '../src/hybrid.ts'
@@ -39,7 +40,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryA2a=false,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryA2a=false,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -209,19 +210,10 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
     const uncertain=db.prepare("SELECT count(*) n FROM operations WHERE status='uncertain'").get().n
     const pending=db.prepare("SELECT count(*) n FROM operations WHERE status='dispatching'").get().n
     const destinationsBlocked=[...live.apps,...live.flows.filter(f=>f.draft!=='sandbox')].filter(a=>!destinations.allows(a.base)).length
-    const unresolved=[]
-    if(!session.mfa)unresolved.push('mfa')
-    if(!session.rotated)unresolved.push('bootstrap')
-    if(!protectedOwner)unresolved.push('enforcement')
-    if(!health.backup)unresolved.push('backup')
-    if(!health.auditOK)unresolved.push('audit')
-    if(!health.checked)unresolved.push('unchecked')
-    if(!ready())unresolved.push('runtime')
-    if(!destinations.restricted||destinationsBlocked)unresolved.push('destinations')
-    if(uncertain)unresolved.push('reconcile')
-    if(!read('issuer'))unresolved.push('issuer')
-    if(traffic.errors)unresolved.push('errors')
-    return {traffic,...health,uncertain,pending,unresolved,protectedOwner,ready:ready(),
+    const launch=launchReport({traffic,health,session,protectedOwner,ready:ready(),restricted:destinations.restricted,
+      blocked:destinationsBlocked,uncertain,pending,issuer:!!read('issuer'),delegationRequired,https:site.protocol==='https:',
+      demo:revelEnabled&&directoryDemo,revision:updateEnv?.SOURCE_COMMIT||process.env.REVISION})
+    return {traffic,...health,uncertain,pending,unresolved:launch.blockers,launch,protectedOwner,ready:ready(),
       destinationsBlocked,restricted:destinations.restricted,destinationCount:destinations.status().origins.length}
   }
   const report=()=>({...auth.status(),protectedOwner,...recovery.status(),revel:canReadRevel()?upstream:'idle',
@@ -243,7 +235,7 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
-  const testMcp=mountMcp(app,{publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
+  const testMcp=mountMcp(app,{publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>healthy&&!shutting&&recovery.ready()&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
@@ -253,6 +245,10 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   app.use('/admin',auth.guard,(req,res,next)=>(req.path==='/import'?large:req.path==='/card'?cardBody:small)(req,res,next),auth.authenticate)
   const action=(path,fn)=>app.post('/admin/'+path,async(req,res)=>{
     try{
+      if(path==='card'&&req.body?.op==='publish'){
+        gate()
+        ok(healthy&&!shutting&&recovery.ready(),'Verify storage and recovery before publishing cards.')
+      }
       if(path==='change'&&['issuer','origin'].includes(req.body?.op))gate()
       const shared=sync&&(syncedActions.has(path)||path==='change'&&req.body?.op==='origin')
       const data=shared?await sync.change(()=>{
@@ -527,7 +523,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   process.umask(0o077)
   const local=process.env.LOCAL_PROXY==='1'
   const instance=consoleApp({dir:process.env.DATA_DIR||'/data',owner:process.env.ADMIN_DIGEST,
-    syncEnv:process.env,updateEnv:process.env,
+    syncEnv:process.env,updateEnv:process.env,delegationRequired:process.env.ANF_REQUIRE_DELEGATION==='1',
     onOwnerLogin:local?()=>rmSync('/vault/initial-console-key',{force:true}):undefined,transport:local?proxyRead:fetch,
     allowedOrigins:process.env.ANF_ALLOWED_ORIGINS,origin:process.env.ANF_CONSOLE_ORIGIN||(local?staging:'http://localhost:8080'),
     revelEnabled:process.env.ANF_REVEL==='1',directoryA2a:process.env.ANF_DIRECTORY_A2A==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})

@@ -1,0 +1,30 @@
+name: ANF verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run verify
+      - run: npm run test:cards
+      - run: python3 -B -m unittest discover -s integration/revel-booking
+      - run: npm audit --omit=dev --audit-level=high
+      - run: docker build -t anf-console:check .
+      - run: docker compose config --quiet

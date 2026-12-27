@@ -23,7 +23,6 @@ const icons={
  approvals:'m12 2 9 4v5q0 7-9 11-9-4-9-11V6z M8 12l3 3 5-6',
  playground:'M6 3v18l15-9z',
  cards:'M3 3h18v18H3zM3 9h18M11 9v12',
- builder:'M3 4h18v16H3zM3 10h18m-11 0v10',
  audit:'M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5m4-1v6l4 2',
  logout:'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
  arrow:'M4 12h16m-6-6 6 6-6 6',next:'m9 6 6 6-6 6',
@@ -40,7 +39,7 @@ const brand='<div class="brand"><img src="/mark.svg" alt="">ANF <span>Admin cons
 const mesh=`<svg class="mesh" aria-hidden="true" viewBox="0 0 720 390" preserveAspectRatio="xMidYMid slice" fill="none">
 <defs><linearGradient id="m"><stop stop-color="#81f3bb" stop-opacity=".04"/><stop offset=".45" stop-color="#9cffc4"/><stop offset="1" stop-color="#5cc7a6" stop-opacity=".5"/></linearGradient><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#a0ffd4" opacity=".22"/></pattern></defs>
 <rect width="100%" height="100%" fill="url(#dots)"/>${Array.from({length:54},(_,i)=>`<path d="M -30 ${220+i*2.6} C 180 ${490-i*7}, 250 ${-185+i*8}, 418 ${110+i*3} S 620 ${460-i*7}, 782 ${46+i*4}" stroke="url(#m)" stroke-width=".86"/>`).join('')}</svg>`
-const tabs={overview:'Overview',assistant:'AI Connect',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',cards:'Card Studio',builder:'UI builder',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
+const tabs={overview:'Overview',assistant:'AI Connect',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',cards:'Card Studio',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
 let workflowChoice
 let state,page,timeout,epoch=0,chosen='',draftQuery='*'
 const when=d=>new Date(d).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'})
@@ -109,7 +108,7 @@ function overview(){
   ${first?'':`<section class="hero">${mesh}<div class="row"><span class="over">ANF &nbsp;/&nbsp; Community</span></div>
   <h2>${state.enabled.length?'Build with your published tools':'Connect your first application'}</h2>
   <p>Choose the data an agent can read and design how people see it.</p>
-  <div class="row">${link('importer','Import an API '+icon('arrow',16),'','btn mint')}${link('builder','Design results')}${link('models','AI tools')}</div></section>`}
+  <div class="row">${link('importer','Import an API '+icon('arrow',16),'','btn mint')}${link('cards','Design cards')}${link('models','AI tools')}</div></section>`}
   ${state.revelEnabled?`<div class="panel item">${info('Revel',s.connected?s.count+' matches · '+s.enabled.length+' published reads':'Optional ticketing integration')}${s.connected?link('matches','Explore matches'):sync()}</div>`:''}
   <div class="cols"><div class="panel">${head('Recent activity',link('audit','View log →','','link'))}${state.audit.slice(0,5).map(logRow).join('')}</div>
   <div class="panel">${head('Quick actions')}${actionUrl('importer','Connect an API')}${actionUrl('workflows','Design a form or multi-step action')}${actionUrl('capabilities','Choose what agents can do')}${actionUrl('agents','Issue and revoke access keys')}${actionUrl('approvals',pending().length+' pending reviews')}</div></div>`
@@ -336,14 +335,14 @@ async function invoke(capability,input){
  <div class="results" ${events.length===1?'style="max-width:390px"':''}>${events.map(m=>card(m,data.presentation)).join('')}</div>
  <details><summary>View JSON response</summary><pre>${esc(JSON.stringify(data,null,2))}</pre></details>`
 }
-function builder(){
+function cardPage(){
  const t=state.theme
- return title('Design a result view for any published API or try a local example.',link('importer','Connect an API','plus','btn primary'))+
- `<div id="editor" class="stack"></div>${state.revelEnabled?`<details class="panel pad" id="revelEditor"><summary>Revel card settings</summary><div class="cols half"><form id="theme" class="panel pad stack"><h2>Card settings</h2>
+ return title('Choose a published source, then build a card for ChatGPT. Use result formatting for other API clients.')+
+ `<div id="cardStudio" class="stack"></div><details class="panel pad" id="resultFormatting"><summary>API result formatting</summary><div id="editor" class="stack"></div>${state.revelEnabled?`<details class="panel pad" id="revelEditor"><summary>Revel card settings</summary><div class="cols half"><form id="theme" class="panel pad stack"><h2>Card settings</h2>
  <label>Collection label<input name="headline" value="${esc(t.headline)}" maxlength="70" required></label>
  <label>Button text<input name="cta" value="${esc(t.cta)}" maxlength="28" required></label>
  <label>Button color<input type="color" name="color" value="${t.color}"></label>
- <small>Clients can use these presentation fields. Match images and booking links come from Revel.</small><button class="primary">Save card</button></form><div class="stack"><div class="over">Live preview</div><div id="sample" style="max-width:380px">Loading…</div></div></div></details>`:''}`
+ <small>Clients can use these presentation fields. Match images and booking links come from Revel.</small><button class="primary">Save card</button></form><div class="stack"><div class="over">Live preview</div><div id="sample" style="max-width:380px">Loading…</div></div></div></details>`:''}</details>`
 }
 async function preview(){
  editor($('#editor'),state,{api,busy,toast,download})
@@ -375,7 +374,7 @@ function protection(){
  <div class="item">${info('Denied or failed actions',s.failed+' in the last 24 hours · Includes failed logins')}${link('audit','Audit log')}</div></div>`
 }
 function readiness(){
- return title('Check access controls, recovery and recent activity.',button('inspect','Verify integrity','refresh'))+
+ return title('Review launch blockers separately from current service health.',button('inspect','Verify integrity','refresh'))+
  '<div id="checks" class="stack" aria-live="polite">Checking workspace…</div>'
 }
 async function showReadiness(node,force=false){
@@ -385,15 +384,17 @@ async function showReadiness(node,force=false){
  const status=(key,name,detail,href='',label='Review')=>`<div class="item">${info(name,detail)}${u.includes(key)&&href?link(href,label,'','link'):''}${u.includes(key)?badge('Action needed','amber'):badge('Passed','good')}</div>`
  const metric=(n,label)=>`<div class="panel pad"><small>${esc(label)}</small><h2>${Number(n).toLocaleString()}</h2></div>`
  node.innerHTML=`<section class="panel pad apart"><div><h2>Operational checks</h2>
- <p>${u.length?u.length+' checks need attention.':'Automated checks passed.'} Production approval also requires independent review.</p></div>
- ${data.ready?badge('Service ready','good'):badge('Service degraded','red')}</section>
+ <p>${u.length?u.length+(u.length===1?' check needs attention.':' checks need attention.'):'Automated checks passed.'} Production approval also requires independent review.</p></div>
+ <div class="row">${data.ready?badge('Service ready','good'):badge('Service degraded','red')}${badge(u.length?'Launch blocked':'External review required',u.length?'amber':'')}<button id="exportLaunch">Export report</button></div></section>
  <div class="metrics">${metric(r.total,'Requests')+metric(r.denied,'Access denied')+metric(r.limited,'Rate limited')+metric(r.errors,'Server errors')}</div>
- <small>Last 15 minutes or since restart · ${r.gateway} gateway · ${r.admin} admin · ${r.delegation} delegation · ${r.other} other · ${r.slow} over one second</small>
+ <small>Last 15 minutes or since restart · ${r.mcp} MCP · ${r.oauth} OAuth · ${r.gateway} gateway · ${r.admin} admin · ${r.delegation} delegation · ${r.other} other · ${r.slow} over one second</small>
  <div class="panel">${head('Access controls')}
  ${status('mfa','Owner MFA','Pair an authenticator and store recovery codes privately.','settings','Set up')}
  ${status('enforcement','Mandatory MFA for sensitive changes','Applies to publishing, agent credentials, external workflows and issuer setup.')}
  ${status('bootstrap','Initial access key','Rotate the initial key and keep its replacement in a password manager.','settings','Rotate')}
- ${status('issuer','Delegation issuer','Configure only for delegated access. Validate real sign-in separately.','identity')}
+ ${data.launch.delegation==='disabled'?'<div class="item"><div>Delegation issuer<small>Optional while delegated access is disabled.</small></div><a href="#identity" class="link">Configure</a></div>':status('issuer','Delegation issuer','Validate delegated sign-in separately.','identity')}
+ ${status('https','Console origin','Use HTTPS for the public console.')}
+ ${status('demo','Demo registry','Disable demo directory publishing before launch.')}
  ${status('destinations','Outbound API origins',data.restricted?data.destinationCount+' configured · '+data.destinationsBlocked+' outside policy':'No deployment allowlist. Public HTTPS and owner review still apply.','security')}<div class="pad"><a class="link" href="#security">Manage API origins →</a></div></div>
  <div class="panel">${head('Integrity and recovery')}
  ${status('runtime','Service readiness','Storage, recovery and enabled health checks','settings')}
@@ -402,7 +403,8 @@ async function showReadiness(node,force=false){
  ${b?`<details class="pad"><summary>Snapshot checksum · SHA-256</summary><code>${esc(b.sha256)}</code></details>`:''}
  ${status('reconcile','External submissions',data.uncertain+' uncertain · '+data.pending+' in progress','transactions','Reconcile')}
  ${status('errors','Server errors',r.errors+' responses with a 5xx status in this window.','security')}</div>
- <section class="panel pad stack"><h2>Before going live</h2><p>Verify off-host backup and key escrow, independent security review, incident alerts, recovery objectives and peak load. The local checks cannot verify these controls.</p></section>`
+ <section class="panel pad stack"><h2>Before going live</h2><p>Local checks cannot verify these controls.</p><ul>${data.launch.externalReview.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><p>Build · ${esc(data.launch.revision||'Revision unavailable')}</p></section>`
+ node.querySelector('#exportLaunch').onclick=()=>download('anf-readiness.json',data.launch)
 }
 const freshProof=()=>`<label>Current access key<input name="key" type="password" autocomplete="current-password" required></label><label>Fresh authenticator or recovery code<input name="code" autocomplete="one-time-code" required></label>`
 function releasePanel(){
@@ -455,11 +457,11 @@ function workflows(){
  return title('Design forms, connect authenticated APIs and approve changes.')+'<div id="flows" class="stack">Loading workflows…</div>'
 }
 const modulePage=()=>'<div class="stack" id="cmPanel">Loading modules…</div>'
-const pages={cards:()=>title('Customize interactive cards for ChatGPT. Save a private draft or publish to new results.')+'<div id="cardStudio" class="stack"></div>',assistant:()=>title('Describe your integration, review the proposed tools and connect your agent.')+'<div id="assistant" class="stack">Loading assistant…</div>',registry:()=>title('Help agents find a service without granting access to it.')+'<div id="directory" class="stack"></div>',readiness,modules:modulePage,...Object.fromEntries(sections.map(k=>[k,modulePage])),overview,applications,importer,workflows,capabilities,agents,approvals,playground,builder,models,audit,settings}
+const pages={cards:cardPage,assistant:()=>title('Describe your integration, review the proposed tools and connect your agent.')+'<div id="assistant" class="stack">Loading assistant…</div>',registry:()=>title('Help agents find a service without granting access to it.')+'<div id="directory" class="stack"></div>',readiness,modules:modulePage,...Object.fromEntries(sections.map(k=>[k,modulePage])),overview,applications,importer,workflows,capabilities,agents,approvals,playground,models,audit,settings}
 async function render(){
  let v=++epoch
  let target=location.hash.slice(1)
- page=target==='matches'?'playground':Object.hasOwn(pages,target)?target:'overview'
+ page=target==='builder'?'cards':target==='matches'?'playground':Object.hasOwn(pages,target)?target:'overview'
  if(target==='matches')draftQuery='*'
  const data=await api('state')
  if(v!==epoch)return
@@ -481,8 +483,16 @@ async function render(){
    await mountFlows($('#flows'),{state,api,busy,toast,show,modal,selected:chosen,choice})
  }
  if(page==='models')setupModels()
- if(page==='cards')await mountCards($('#cardStudio'),{api,esc,toast})
- if(page==='builder')await preview()
+ if(page==='cards'){
+   const advanced=$('#resultFormatting')
+   advanced.ontoggle=()=>{
+     if(!advanced.open||!advanced.isConnected||advanced.dataset.loaded)return
+     advanced.dataset.loaded='1'
+     preview().catch(report)
+   }
+   await mountCards($('#cardStudio'),{api,esc,toast})
+   if(target==='builder'&&advanced.isConnected){advanced.open=true;advanced.scrollIntoView()}
+ }
  if(page==='playground'){setupRun();if(target==='matches'&&$('#op')?.value==='revel.listEvents')await invoke('revel.listEvents',{query:'*'})}
 }
 modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()})
