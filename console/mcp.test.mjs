@@ -69,11 +69,14 @@ for(const [name,redirect_uri] of [
     assert.equal(request.headers.Authorization,'Bearer '+secret)
     return {title:'Hello',hidden:'private'}
   }
-  const instance=consoleApp({revelClientId:'example-client',dir,origin,owner,sender,reader:async()=>({id:1,title:'Hello',hidden:'private'})})
-  const server=instance.app.listen(0,'127.0.0.1')
+  const persistent=name==='ChatGPT'
+  const opsEnv=persistent?{ANF_SESSION_KEY:randomBytes(32).toString('hex')}:{}
+  const startConsole=()=>consoleApp({opsEnv,revelClientId:'example-client',dir,origin,owner,sender,reader:async()=>({id:1,title:'Hello',hidden:'private'})})
+  let instance=startConsole()
+  let server=instance.app.listen(0,'127.0.0.1')
   await new Promise(r=>server.once('listening',r))
   t.after(()=>{server.close();instance.close();rmSync(dir,{recursive:true,force:true})})
-  const host='http://127.0.0.1:'+server.address().port
+  let host='http://127.0.0.1:'+server.address().port
   let cookie=''
   const post=async(path,body,status=200,form=false,headers={})=>{
     const r=await fetch(host+path,{method:'POST',redirect:'manual',headers:{...headers,...(form?{}:{'content-type':'application/json'})},
@@ -153,7 +156,7 @@ for(const [name,redirect_uri] of [
   assert.deepEqual(check.tools.map(t=>t.id),ids)
   assert.equal(calls.length,0)
   assert.ok(!JSON.stringify(check).includes(secret))
-  const mcp=host+'/mcp',resource=origin+'/mcp'
+  let mcp=host+'/mcp',resource=origin+'/mcp'
   const challenge=await fetch(mcp)
   assert.equal(challenge.status,401)
   assert.ok(challenge.headers.get('www-authenticate').includes(origin+'/.well-known/oauth-protected-resource/mcp'))
@@ -202,6 +205,16 @@ for(const [name,redirect_uri] of [
   await token({...exchange,redirect_uri:'http://127.0.0.1:50328/callback'},400)
   const first=await (await token(exchange)).json()
   await token(exchange,400)
+  if(persistent){
+
+    await new Promise(resolve=>server.close(resolve))
+    instance.close()
+    instance=startConsole()
+    server=instance.app.listen(0,'127.0.0.1')
+    await new Promise(r=>server.once('listening',r))
+    host='http://127.0.0.1:'+server.address().port; mcp=host+'/mcp'
+    assert.equal((await fetch(mcp,{headers:{authorization:'Bearer '+first.access_token}})).status,405)
+  }
   const refresh={client_id,resource,grant_type:'refresh_token',refresh_token:first.refresh_token}
   await token({...refresh,client_id:otherClient},400)
   const next=await (await token(refresh)).json()

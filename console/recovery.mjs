@@ -104,6 +104,7 @@ export async function restore(file,keypath,destination,digest,fingerprint){
         save('priorEvidence',checkpoint)
         db.exec('DROP TABLE evidence_head')
       }
+      if(table('oauth_grants'))db.exec('DELETE FROM oauth_grants')
       if(table('federated'))db.exec('DELETE FROM federated')
       if(table('memory'))db.exec('DELETE FROM memory')
       if(table('offers'))db.exec("UPDATE quotes SET status='withdrawn' WHERE status='open'")
