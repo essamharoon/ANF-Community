@@ -29,7 +29,7 @@ Enable proposals explicitly when saving a write workflow, then grant only its **
 3. Start authorization yourself. Check the browser address against your exact ANF console origin before entering anything. On **Connect ChatGPT**, enter the scoped `anf_` agent key and choose **Review access**. Never enter the console owner key or paste credentials into a conversation, URL, instructions or plugin manifest.
 4. Review the agent name, expiry and every tool. Choose **Allow read access** or **Allow listed tools** only if all match. Close the window to cancel. Finish connecting in ChatGPT.
 5. Select the connection in a private chat. Ask it to run the same read with the same values as Playground. For example, “Use my catalog connection to search for blue mugs. Show only the returned titles.” Inspect the tool call, compare the fields and check ANF audit history. API values are untrusted data.
-6. To stop access immediately, revoke that agent in ANF and disconnect in ChatGPT. For rotation, create a replacement agent, reconnect, test and revoke the old agent. Reconnect after console restarts, redeployments or key expiry. Refresh never extends the agent's lifetime.
+6. To stop access immediately, revoke that agent in ANF and disconnect in ChatGPT. For rotation, create a replacement agent, reconnect, test and revoke the old agent. Reconnect after key expiry and, with default settings, after restarts or redeployments. Refresh never extends the agent's lifetime.
 
 ## Connect the Codex CLI
 
@@ -44,7 +44,7 @@ Start the login yourself. Confirm the browser is on your ANF console and the ret
 
 ANF accepts a single IPv4 loopback return address of the form `http://127.0.0.1:<port>/callback` with an optional single URL-safe Codex path segment. A fresh listener port is expected. No custom host, query, fragment or wildcard is needed. The loopback address does not prove client identity. Reject unsolicited prompts. Never share a login link or callback URL.
 
-If registration returns `invalid_redirect_uri`, verify the updated console revision is deployed, then start a fresh login. Existing installations need a redeploy with the same volumes. Console restarts invalidate existing OAuth sessions.
+If registration returns `invalid_redirect_uri`, verify the updated console revision is deployed, then start a fresh login. Existing installations need a redeploy with the same volumes. Console restarts invalidate sessions by default.
 
 ## Claude, Gemini CLI and other MCP clients
 
@@ -58,7 +58,7 @@ The client must send the same registered callback at authorization and exchange.
 
 For [Revel journeys](AI-CONNECT.md), hosts supporting MCP Apps can render cards with search, detail and ticket buttons when those tools are granted. Each lookup runs through the host and the authorized MCP tool. Other hosts receive structured data and readable links. The [embedded view](CHAT-UI.md) supports ticket selection and optional free reservations. Paid checkout and account changes remain outside the component.
 
-[Individual Revel accounts](AI-CONNECT.md#link-individual-revel-accounts) use a second authorization code flow with S256 PKCE, a fixed issuer and API resource, single-use state and the original browser cookie. The Revel token stays in process memory. ANF refresh preserves the same grant without extending its expiry. Personal access lasts up to one hour, ends on restart, and requires reconnecting after expiry or a provider denial. No offline access is requested. Raw REST keys, previews and synchronized gateways cannot use the fan grant.
+[Individual Revel accounts](AI-CONNECT.md#link-individual-revel-accounts) use a second authorization code flow with S256 PKCE, a fixed issuer and API resource, single-use state and the original browser cookie. By default the Revel token stays in memory. ANF refresh preserves the same grant without extending its expiry. Personal access lasts up to one hour, ends on restart by default, and requires reconnecting after expiry or a provider denial. No offline access is requested. Raw REST keys, previews and synchronized gateways cannot use the fan grant.
 
 ## Deployment and troubleshooting
 
@@ -85,10 +85,16 @@ curl -fsS "$CONSOLE/.well-known/oauth-authorization-server"
 - **404 or HTML instead of metadata** — check the deployed revision, hostname and reverse proxy. The synced REST gateway has a separate hostname. MCP runs on the console with its own runtime quotas and requires healthy sync when enabled.
 - **Authorization fails** — restart from ChatGPT in one browser tab. Allow first-party cookies on ANF. Check HTTPS and the exact resource including `/mcp`. ANF uses [ChatGPT's stable callback](https://developers.openai.com/apps-sdk/build/auth/) with issuer identification. An unsupported callback, unsupported client authentication method or missing resource is rejected.
 - **Missing tool** — verify agent expiry, grant, current publication and approved API origin. Refresh the connection's tools after changes. Selected inputs are required strings, including numeric values such as `"1"`.
-- **401 after a restart** — authorize again using the active agent key. OAuth sessions live in one process. Do not load balance these routes across console replicas. The autoscaled REST gateway remains independent.
+- **401 after a restart** — authorize again using the active agent key. The console uses a single writer. Do not load balance these routes across console replicas. The autoscaled REST gateway remains independent.
 
 ## Security and verification
 
 ANF uses authorization code with S256 PKCE, an approved redirect bound to the code, client-bound refresh tokens, issuer identification, a fixed MCP audience and `anf.read` by default. The optional ChatGPT reservation flow also requires `anf.book`. The public registration profile alone grants no access. Consent expires after five minutes and a code after one minute. Access tokens last up to 15 minutes. Refresh replaces the previous token pair. ANF checks the underlying agent on each request and invokes through its existing policy and audit runtime. The MCP endpoint rejects console cookies, browser origins and query strings. OAuth tokens cannot authenticate REST requests.
 
 Run `node --test console/mcp.test.mjs` after installing dependencies. This uses the official MCP client with a local fixture and simulates the OAuth browser handoff. Run `python integration/importer.py` with Playwright and Chromium for the guided setup. A signed-in ChatGPT connection on your HTTPS deployment is the final acceptance test.
+
+## Optional session continuity
+
+Leave ANF_SESSION_KEY unset for process-only sessions. With a dedicated deployment secret (see [environment](ENVIRONMENT.md)), the managed console stores issued grant data encrypted in SQLite. This includes any associated provider bearer credential. Access and refresh tokens are indexed by digest. Enable this only where provider and privacy policies permit that storage. Existing grants created before enabling it need new consent.
+
+Keep one writer. Reopening on the same deployment preserves unexpired grants and still checks current permissions. A client refresh consumes the old refresh token. Changing or removing the secret, changing the workspace binding, or restoring an offline snapshot invalidates saved grants. In-flight authorization, selected offers, ticket handles and confirmation proofs are temporary. Restart a booking review after a deployment and check existing records before another attempt.

@@ -47,3 +47,15 @@ test('independent outage monitor retries a failed notification and announces rec
   await tick();await tick()
   assert.deepEqual(events,['OPEN','OPEN','RECOVERED'])
 })
+test('release evidence cannot substitute test results for production or reads for transactions',async()=>{
+  const {gaps,required}=await import('../scripts/release-review.mjs')
+  const report=launchReport({...baseline,origin:'https://console.example.org',revision:'a'.repeat(40)})
+  const review={scope:'read',origin:report.origin,revision:report.revision,evidence:Object.fromEntries(required.map(k=>[k,
+    {date:report.at,reviewer:'operator',reference:'TEST-123',outcome:'pass'}]))}
+  assert.deepEqual(gaps(report,review),['production deployment'])
+  report.environment='production'
+  assert.deepEqual(gaps(report,review),[])
+  assert.deepEqual(gaps(report,{...review,scope:'transaction'}),['receipts','duplicates','reconciliation','reversal'])
+  assert.ok(gaps(report,review,Date.now()+7200000).includes('fresh readiness export'))
+  assert.ok(gaps({...report,blockers:['backup']},review).length)
+})

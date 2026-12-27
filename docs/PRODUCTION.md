@@ -29,7 +29,7 @@ The synthetic release run processed 1,440 mixed requests. The write scenario pro
 3. Restore a retrieved off-host snapshot using the separately escrowed key on an isolated host. Follow [operations](OPERATIONS.md). Verify the independently retained checksum and signing fingerprint, expected revocations and recovery duration. Keep restored credentials and provider traffic isolated.
 4. Obtain independent security and privacy review. Record data retention, support contacts, ownership, allowed clients, incident response and provider acceptance. For delegated access test two unrelated accounts. Verify that private tickets and approval handles do not cross accounts.
 5. Exercise representative concurrent traffic and provider failures in an isolated environment. Set capacity and latency limits from this evidence. Test alerts on readiness failure, backup age, denials, server errors and uncertain writes. Confirm the on-call responder can roll back.
-6. Deploy one console replica. Test a new ChatGPT session with synthetic records and compare the provider result, card and audit trail. The current OAuth sessions are process-local. Reconnect after restart and refresh cached tools after a widget change.
+6. Deploy one console replica. Test a new ChatGPT session with synthetic records and compare the provider result, card and audit trail. OAuth sessions are process-local by default. Reconnect after restart and refresh cached tools after a widget change.
 
 ### Repeatable commands
 
@@ -56,3 +56,25 @@ node scripts/smoke.mjs https://anf2.eh4.me Revel revel.tickets
 ### Stop and recover
 
 Pause affected grants and external traffic on a scope leak, unverified backup, audit failure, unexplained write or duplicate provider effect. Preserve the audit chain and operation records. Reconcile outstanding submissions with the provider before retrying. For a layout regression, load a previous Card Studio version as a draft and publish it. For a binary regression, redeploy the previous compatible image with the original mounts. Never overwrite current claim records with a stale snapshot. Re-run readiness, smoke checks and the affected journey before restoring traffic.
+
+## Release review procedure
+
+Keep the test environment on ANF_ENVIRONMENT=test. Never promote the evaluation database or list the test directory. Use a separate deployment with new secrets, storage and production provider agreements. Follow the [provider pilot](PROVIDER-PILOT.md), [monitoring and recovery guide](OPERATIONS.md) and [session policy](MCP.md#optional-session-continuity). The external listing remains deferred pending a production decision and separate owner approval.
+
+Export a fresh Readiness report and run `node scripts/release-review.mjs anf-readiness.json review.json` offline on the selected build. This is a record-completeness check. It performs no deployment and cannot authenticate the reviewer. Verify the original signed evidence outside ANF. The release owner must review it independently before any launch.
+
+Create a private review.json with origin, full commit in revision, scope (read or transaction) and an evidence object. Every evidence entry needs outcome set to pass, a reviewer identifier, an ISO date and a short reference to the restricted evidence register. Do not put secrets or personal records in the file. The export must be under an hour old. Review evidence expires after 30 days.
+
+| Evidence key | Acceptance record |
+| --- | --- |
+| owner | Owner rotation, second login and recovery access |
+| security | Independent security review and disposition of findings |
+| privacy | Data flows, storage, retention, consent and deletion review |
+| support | Support, terms, escalation and accountable operator |
+| isolation | Separate organizations, revoked agents and account boundaries |
+| restore, escrow | Recovery time and lost updates measured on another host with separately retrieved key |
+| paging, rollback | Responder acknowledges outage and recovery, previous build restored without losing writes |
+| capacity | Sustained traffic, provider failures, latency and quotas measured against agreed targets |
+| onboarding | Independent developer completes the pilot |
+| provider | Provider signs off on scopes, contracts and actual service behavior |
+| receipts, duplicates, reconciliation, reversal | Transaction scope only. Require provider-side proof for each scenario and payment settlement evidence if applicable. |

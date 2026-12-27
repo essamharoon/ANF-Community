@@ -383,7 +383,7 @@ async function showReadiness(node,force=false){
  const {traffic:r,unresolved:u,backup:b}=data
  const status=(key,name,detail,href='',label='Review')=>`<div class="item">${info(name,detail)}${u.includes(key)&&href?link(href,label,'','link'):''}${u.includes(key)?badge('Action needed','amber'):badge('Passed','good')}</div>`
  const metric=(n,label)=>`<div class="panel pad"><small>${esc(label)}</small><h2>${Number(n).toLocaleString()}</h2></div>`
- node.innerHTML=`<section class="panel pad apart"><div><h2>Operational checks</h2>
+ node.innerHTML=`<section class="panel pad apart"><div><h2>Operational checks · ${data.launch.environment==='production'?'Production':'Test environment'}</h2>
  <p>${u.length?u.length+(u.length===1?' check needs attention.':' checks need attention.'):'Automated checks passed.'} Production approval also requires independent review.</p></div>
  <div class="row">${data.ready?badge('Service ready','good'):badge('Service degraded','red')}${badge(u.length?'Launch blocked':'External review required',u.length?'amber':'')}<button id="exportLaunch">Export report</button></div></section>
  <div class="metrics">${metric(r.total,'Requests')+metric(r.denied,'Access denied')+metric(r.limited,'Rate limited')+metric(r.errors,'Server errors')}</div>

@@ -218,7 +218,7 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
     const uncertain=db.prepare("SELECT count(*) n FROM operations WHERE status='uncertain'").get().n
     const pending=db.prepare("SELECT count(*) n FROM operations WHERE status='dispatching'").get().n
     const destinationsBlocked=[...live.apps,...live.flows.filter(f=>f.draft!=='sandbox')].filter(a=>!destinations.allows(a.base)).length
-    const launch=launchReport({remote:remote.status(),notifications:alerts.status(),traffic,health,session,protectedOwner,ready:ready(),restricted:destinations.restricted,
+    const launch=launchReport({origin,environment:opsEnv.ANF_ENVIRONMENT,remote:remote.status(),notifications:alerts.status(),traffic,health,session,protectedOwner,ready:ready(),restricted:destinations.restricted,
       blocked:destinationsBlocked,uncertain,pending,issuer:!!read('issuer'),delegationRequired,https:site.protocol==='https:',
       demo:revelEnabled&&directoryDemo,revision:updateEnv?.SOURCE_COMMIT||process.env.REVISION})
     return {offsite:remote.status(),traffic,...health,uncertain,pending,unresolved:launch.blockers,launch,protectedOwner,ready:ready(),
