@@ -33,7 +33,13 @@ export function installDirectoryA2a({app,origin,caller,small,search}){
   app.use(endpoint,caller,small,(req,res,next)=>{
     const rpc=req.body,params=rpc?.params,msg=params?.message,parts=msg?.parts
     const reject=(code,message)=>res.status(400).json({jsonrpc:'2.0',id:null,error:{code,message}})
-    if(rpc?.method!=='SendMessage')return reject(-32601,'Only SendMessage is supported')
+    if(rpc?.method==='GetTask'){
+      if(typeof params?.id!=='string'||!params.id.trim())return reject(-32602,'Provide a task ID')
+      // Headerless probes use the card's only binding. Preserve explicit versions.
+      req.headers['a2a-version']??='1.0'
+      return next()
+    }
+    if(rpc?.method!=='SendMessage')return reject(-32601,'Only SendMessage and GetTask are supported')
     if(Object.keys(params??{}).some(k=>k!=='message'&&k!=='configuration')||
        params?.configuration?.taskPushNotificationConfig||msg?.taskId||msg?.contextId||
        msg?.referenceTaskIds?.length||!Array.isArray(parts)||parts.length!==1||

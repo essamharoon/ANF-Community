@@ -52,7 +52,15 @@ test('DNS review, durable private and public records, MCP, withdrawal and sessio
     return reply.result.message.parts[0].data
   }
   await send('/registry/a2a',rpc({text:'*'}),{cookie},400)
-  await send('/registry/a2a',{...rpc({text:'*'}),method:'GetTask'},{},400)
+  const task={jsonrpc:'2.0',id:42,method:'GetTask',params:{id:randomUUID()}}
+  for(const headers of [{},{'A2A-Version':'1.0'}]){
+    const reply=await send('/registry/a2a',task,headers)
+    assert.equal(reply.error?.code,-32001,JSON.stringify(reply))
+    assert.equal(reply.id,42)
+  }
+  await send('/registry/a2a',task,{cookie},400)
+  await send('/registry/a2a',{...task,params:{}},{},400)
+  await send('/registry/a2a',{...task,method:'CancelTask'},{},400)
   assert.equal((await ask({data:{query:'*',capability:'rail.find'}})).error,'invalid_query')
   const a=await admin('registrystart',{record:provider})
   assert.equal((await search()).total,0)
