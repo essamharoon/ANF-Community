@@ -401,6 +401,8 @@ async function showReadiness(node,force=false){
  ${status(data.checked?'audit':'unchecked','Audit chain',data.checked?'Last verified '+when(data.checked)+' AST':'Run Verify integrity to validate the signed history.','security')}
  ${status('backup','Local encrypted snapshot',b?'Created '+when(b.at)+' AST · verified '+when(b.verified)+' AST':data.configured?'Verification pending or failed. External writes are paused.':'Automatic backup is disabled on this instance.','settings')}
  ${b?`<details class="pad"><summary>Snapshot checksum · SHA-256</summary><code>${esc(b.sha256)}</code></details>`:''}
+ ${status('offsite','Offsite recovery copy',u.includes('offsite')?'Verify a private copy of the current local snapshot.':'Current encrypted snapshot verified remotely.','settings')}
+ ${status('alerts','Incident delivery',u.includes('alerts')?'Configure and test an external webhook.':'Webhook accepted a test in the last 30 days. Confirm receipt with the responder.','settings')}
  ${status('reconcile','External submissions',data.uncertain+' uncertain · '+data.pending+' in progress','transactions','Reconcile')}
  ${status('errors','Server errors',r.errors+' responses with a 5xx status in this window.','security')}</div>
  <section class="panel pad stack"><h2>Before going live</h2><p>Local checks cannot verify these controls.</p><ul>${data.launch.externalReview.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><p>Build · ${esc(data.launch.revision||'Revision unavailable')}</p></section>`

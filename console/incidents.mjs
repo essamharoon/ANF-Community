@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {outbound} from './outbound.mjs'
 import {check} from './connectors.mjs'
 
@@ -43,7 +44,13 @@ export function incidents({origin,env={},read,save,action,gate,log,send=deliver,
   const config=()=>read('alertSettings',initial)
   const history=()=>read('alertHistory',[])
   const state=()=>read('alertState',{active:[],pending:[],retry:0})
-  const status=()=>({labels,config:config(),active:state().active,history:history(),channel:url?format:env.ANF_ALERT_WEBHOOK_URL?'invalid':'console'})
+  const target=url&&createHash('sha256').update(JSON.stringify([origin,url.href,format])).digest('hex')
+  function tested(){
+    const proof=read('alertProof')
+    return !!target&&proof?.target===target&&proof.at<=now()&&now()-proof.at<30*86400000&&
+      ['runtime','audit','backup','offsite','uncertain','errors'].every(k=>config().events.includes(k))
+  }
+  const status=()=>({tested:tested(),labels,config:config(),active:state().active,history:history(),channel:url?format:env.ANF_ALERT_WEBHOOK_URL?'invalid':'console'})
   let job,lastTest=0
   function record(event,delivery){
     save('alertHistory',[{...event,delivery},...history().filter(e=>e.at!==event.at||e.status!==event.status)].slice(0,30))
@@ -61,10 +68,12 @@ export function incidents({origin,env={},read,save,action,gate,log,send=deliver,
     lastTest=now()
     const event={origin,status:'TEST',incidents:['test'],at:now()}
     try{await send(url,format,event)}catch{
+      save('alertProof',null)
       record(event,'failed')
       check(false,'Delivery failed. Check the endpoint and format.')
     }
     record(event,'accepted')
+    save('alertProof',{target,at:event.at})
     log('Owner','Sent incident notification test')
     return status()
   })
@@ -89,6 +98,7 @@ export function incidents({origin,env={},read,save,action,gate,log,send=deliver,
     for(const event of s.pending.slice(0,3)){
       try{await send(url,format,event)}catch{
         s.retry=now()+300000
+        save('alertProof',null)
         record(event,'failed')
         save('alertState',s)
         return
