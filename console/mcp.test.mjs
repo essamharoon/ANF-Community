@@ -302,6 +302,33 @@ for(const [name,redirect_uri] of [
     reviewed=true
     await link('bad')
     const [a,b]=await Promise.all([link('Alice'),link('Bob')])
+    if(client_id==='anf-chatgpt'){
+      const {cards}=await admin('cards')
+      const pass=cards.find(c=>c.kind==='pass')
+      const list=cards.find(c=>c.kind==='myTickets')
+      assert.equal(pass.published.version,1)
+      assert.ok(['review','receipt','resell','transfer'].every(k=>cards.some(c=>c.kind===k)))
+      const design={...pass.published.design,title:'تذكرتي',color:'#224466'}
+      const edit={id:pass.id,revision:0,design}
+      const draft=await admin('card',{...edit,op:'save'})
+      const screens=r=>r._meta['anf/view'].designs
+      assert.equal(screens(await a.call()).pass.title,'My ticket')
+      await post('/admin/card',{...edit,op:'publish'},400,false,{cookie,origin})
+      const update=await admin('card',{...edit,revision:draft.revision,op:'publish'})
+      const live=screens(await a.call())
+      assert.deepEqual(live.pass,design)
+      assert.deepEqual(live.myTickets,list.published.design)
+      assert.equal(update.published.version,2)
+      assert.equal(update.draft,undefined)
+      const restored=await admin('card',{op:'restore',id:pass.id,revision:update.revision,version:1})
+      assert.deepEqual(restored.draft,pass.published.design)
+      assert.deepEqual(screens(await b.call()).pass,design)
+      await admin('card',{op:'publish',id:pass.id,revision:restored.revision,design:restored.draft})
+      assert.deepEqual(screens(await a.call()).pass,pass.published.design)
+      for(const invalid of [{color:'url(example)'},{actions:[]},{fields:[{key:'matrix',label:'Secret',visible:true}]}]){
+        await post('/admin/card',{...edit,revision:4,op:'publish',design:{...design,...invalid}},400,false,{cookie,origin})
+      }
+    }
     const [one,two]=await Promise.all([a.call(),b.call()])
     assert.equal(one.structuredContent.result.rows[0].name,'Alice Cup')
     assert.equal(two.structuredContent.result.rows[0].name,'Bob Cup')
@@ -329,6 +356,15 @@ for(const [name,redirect_uri] of [
     assert.equal(resources.length,1)
     assert.equal(resources[0].uri,tools[0]._meta.ui.resourceUri)
     assert.equal(result._meta['anf/view'].type,'collection')
+    const {cards}=await admin('cards')
+    const card=cards.find(c=>c.route===ids[0])
+    assert.ok(!cards.some(c=>c.route.endsWith('.prepare')))
+    const design={...card.defaults,title:'Example results'}
+    await admin('card',{op:'publish',id:card.id,revision:0,design})
+    const fresh=await client.callTool({name:tools[0].name,arguments:input})
+    assert.deepEqual(fresh._meta['anf/view'].designs.collection,design)
+    assert.deepEqual(fresh.structuredContent,result.structuredContent)
+    assert.equal((await admin('cards')).cards.filter(c=>c.published.version>1).length,1)
   }
   let pendingReview
   if(name==='Workflows'){
@@ -340,7 +376,7 @@ for(const [name,redirect_uri] of [
   await admin('revoke',{id:agent.id})
   if(pendingReview){
     await post('/admin/commitflow',{id:pendingReview.id,confirm:true,key},400,false,{cookie,origin})
-    assert.equal(calls.length,2)
+    assert.equal(calls.length,3)
   }
   assert.equal((await fetch(mcp,{headers})).status,401)
   await token({...refresh,refresh_token:next.refresh_token},400)

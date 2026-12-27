@@ -1,3 +1,4 @@
+import {cardStudio} from './card-studio.mjs'
 import {reservationEngine} from './booking.mjs'
 import {revelClient} from './revel-access.mjs'
 import {installAssistant} from './assistant.mjs'
@@ -232,7 +233,7 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
     interval.unref()
   }
   app.use((req,res,next)=>{
-    res.set({'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'"+(revelEnabled?" https://revel-api.eh4.me":"")+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    res.set({'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'"+(revelEnabled||live.extra.some(r=>r.journey)?" https://revel-api.eh4.me":"")+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Strict-Transport-Security':'max-age=31536000'})
     res.set('Permissions-Policy','camera=(), microphone=(), geolocation=()')
     next()
@@ -242,7 +243,7 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
-  const testMcp=mountMcp(app,{bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
+  const testMcp=mountMcp(app,{publishedCards:route=>publishedCards(route),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>!shutting&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
@@ -269,6 +270,7 @@ export function consoleApp({revelMode=process.env.ANF_REVEL_MODE??'verified',rev
   const releaseStatus=releases({action,secureChange,auth,tx,ok,log,ready,ops,currentBackup,linked:!!sync})
   const updates=deployment({env:updateEnv||{ANF_UPDATE_CHECK:'false'},transport:updateTransport,action,ok,auth,
     secureChange,ready,backup:recovery.backup,log,current:releaseStatus().current,linked:!!sync&&!!ops&&protectedOwner})
+  const publishedCards=cardStudio({current:()=>live,action,tx,read,save,log})
   installDirectory({app,directoryA2a,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)

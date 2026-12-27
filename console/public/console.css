@@ -270,3 +270,23 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
 .ai-sample a{color:var(--green);text-decoration:underline}
 
 #assistant #jumpReview{color:white;text-decoration:none}
+
+/* Card Studio */
+#cardStudio{container-type:inline-size}
+.cs-select,.cs-grid,.cs-style{display:grid;gap:18px;align-items:start;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.cs-select{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto;align-items:end}
+.cs-grid>*{min-width:0;overflow-wrap:anywhere}
+.cs-style{grid-template-columns:80px 1fr}
+.cs-style input[type=color]{padding:4px;height:45px}
+.cs-binding{display:flex;align-items:center;gap:9px;margin-top:10px;font-size:14px}
+.cs-binding>div{flex:1;min-width:0}
+.cs-binding small{text-transform:capitalize}
+.cs-binding:has(:not(:checked)[type=checkbox])>div{opacity:.6}
+.cs-live{color:#09694d;background:#e3f7eb;border-radius:16px;padding:4px 10px;font-size:12px;font-weight:600}
+.cs-stage{position:sticky;top:12px;padding:20px;background-color:#e9efeb;background-image:radial-gradient(#a2b8af77 .8px,transparent .9px);background-size:13px 13px}
+.cs-stage [aria-pressed=true]{background:var(--dark);color:white}
+.cs-stage>small{margin-block:10px 18px;color:#445b51}
+#csCanvas{display:block;background:white;max-width:100%;margin-inline:auto;box-shadow:0 8px 23px #132f2a14;border:1px solid #cad5ce;border-radius:18px;overflow:hidden}
+#csCanvas.cs-phone{width:375px}
+@container(max-width:820px){.cs-select{grid-template-columns:1fr 1fr}.cs-grid{grid-template-columns:1fr}.cs-stage{position:static;padding:12px}}
+@container(max-width:480px){.cs-select{grid-template-columns:1fr}}

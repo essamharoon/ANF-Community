@@ -1,0 +1,87 @@
+import {createHash} from 'node:crypto'
+import {check} from './connectors.mjs'
+
+// Only approved read routes have a card. Nested screens belong to their parent
+// route and cannot be rebound to a different service, action or credential.
+const screens={
+  search:['Event search',['image','start','venue','city'],{details:'Event details',tickets:'Compare tickets'}],
+  details:['Event details',['image','start','address','end'],{tickets:'Compare tickets'}],
+  tickets:['Ticket selection',['image','start','venue','city'],{quote:'Review free reservation'}],
+  review:['Booking confirmation',['image'],{edit:'Edit selection'}],
+  receipt:['Booking receipt',['start'],{}],
+  myTickets:['My Tickets',['start','tier'],{view:'View Ticket',resell:'Resell',transfer:'Transfer'}],
+  pass:['View Ticket',['image','number'],{back:'Back to My Tickets'}],
+  resell:['Resell',['price'],{submit:'Submit',cancel:'Cancel',done:'Done'}],
+  transfer:['Transfer',['email'],{submit:'Submit',cancel:'Cancel',done:'Done'}]
+}
+const nested={tickets:['review','receipt'],myTickets:['pass','resell','transfer']}
+const labels={image:'Event artwork',number:'Ticket no.',price:'Resale price (SAR)',email:'Recipient email',start:'Start time',end:'End time',tier:'Category'}
+const optional=new Set(['details','tickets','resell','transfer','view'])
+function definitions(live,route){
+  if(route.proposal)return []
+  const source=(route.flow?live.flows:live.apps).find(x=>x.id===route.app)
+  if(!source)return []
+  const op=route.flow?source.steps.at(-1):source.ops.find(o=>o.name===route.name)
+  const type=route.journey||'collection'
+  const scope=createHash('sha256').update(JSON.stringify([source.base,route.id,route.app,type,op.path,op.columns])).digest('hex')
+  return [type,...(nested[type]||[])].map(kind=>{
+    const generic=kind==='collection'
+    const [name,keys,buttons]=screens[kind]||[route.title,generic?op.columns:op.columns.filter(k=>['start','tier','address','city','venue'].includes(k)),{}]
+    const fields=keys.map(key=>({key,label:generic?key.replaceAll('_',' '):labels[key]||key[0].toUpperCase()+key.slice(1),visible:true}))
+    const actions=Object.entries(buttons).map(([key,label])=>({key,label,visible:true}))
+    const title=kind===type?route.title:({pass:'My ticket',review:'Review reservation',receipt:'Reservation confirmed'})[kind]||name
+    return {id:scope+':'+kind,kind,provider:route.journey?'Revel':new URL(source.base).host,name,route:route.id,
+      editableLabels:generic?keys:keys.filter(k=>['number','price','email'].includes(k)),
+      fixed:keys.filter(k=>['price','email'].includes(k)&&!generic),optional:Object.keys(buttons).filter(k=>optional.has(k)),
+      defaults:{title,color:'#006b53',spacing:'standard',fields,actions}}
+  })
+}
+function validate(spec,input){
+  const label=s=>{
+    check(typeof s==='string'&&s.trim()&&s.length<=160&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s),'Use a short, non-empty label.')
+    return s.trim()
+  }
+  check(input&&typeof input.color==='string'&&/^#[a-f0-9]{6}$/i.test(input.color)&&['compact','standard','airy'].includes(input.spacing),'Check the card appearance.')
+  function items(key){
+    const source=spec.defaults[key],list=input[key]
+    check(Array.isArray(list)&&list.length===source.length&&new Set(list.map(v=>v?.key)).size===source.length)
+    return list.map((v,i)=>{
+      const original=source.find(f=>f.key===v?.key)
+      check(original&&typeof v.visible==='boolean'&&(spec.kind==='collection'||original===source[i]),'Check approved bindings.')
+      const field=key==='fields'
+      check(v.visible||(field?!spec.fixed.includes(v.key):spec.optional.includes(v.key)),'Required card control.')
+      return {key:v.key,label:field&&!spec.editableLabels.includes(v.key)?original.label:label(v.label),visible:v.visible}
+    })
+  }
+  const fields=items('fields')
+  check(spec.kind!=='collection'||fields.some(f=>f.visible),'Show at least one field.')
+  return {title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
+}
+export function cardStudio({current,read,save,tx,log,action}){
+  const key=id=>'card:'+id
+  const record=spec=>read(key(spec.id),{revision:0,history:[{version:1,at:null,design:spec.defaults}]})
+  const catalog=()=>current().extra.flatMap(route=>definitions(current(),route))
+  action('cards',()=>({cards:catalog().map(spec=>{
+    const {revision,history,draft}=record(spec)
+    return {...spec,revision,draft,published:history[0],versions:history.map(({version,at})=>({version,at}))}
+  })}))
+  action('card',({id,revision,op,design,version})=>tx(()=>{
+    const spec=catalog().find(c=>c.id===id)
+    check(spec,'Card mapping changed. Reload Card Studio.')
+    const state=record(spec)
+    check(revision===state.revision,'Another edit was saved. Reload Card Studio before continuing.')
+    check(['save','publish','restore','discard'].includes(op))
+    if(op==='restore')state.draft=validate(spec,state.history.find(h=>h.version===version)?.design)
+    if(op==='save')state.draft=validate(spec,design)
+    if(op==='publish'){
+      state.history.unshift({version:state.history[0].version+1,at:Date.now(),design:validate(spec,design)})
+      state.history.length=Math.min(20,state.history.length)
+    }
+    if(op==='publish'||op==='discard')delete state.draft
+    state.revision++
+    save(key(id),state)
+    log('Owner','Card '+op+' · '+spec.name,'success',id)
+    return {revision:state.revision,draft:state.draft,published:state.history[0],versions:state.history.map(({version,at})=>({version,at}))}
+  }))
+  return route=>Object.fromEntries(definitions(current(),route).map(spec=>[spec.kind,record(spec).history[0].design]))
+}

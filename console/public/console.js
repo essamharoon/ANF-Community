@@ -1,3 +1,4 @@
+import {mountCards} from './card-studio.js'
 import {mountAssistant} from './assistant.js'
 import {mountDirectory} from './directory.js'
 import {mountModules,sections} from './modules.js'
@@ -21,6 +22,7 @@ const icons={
  agents:'M4 7h16v13H4z M12 7V3m-2 0h4M8 12v2m8-2v2m-6 3h4M2 11v5m20-5v5',
  approvals:'m12 2 9 4v5q0 7-9 11-9-4-9-11V6z M8 12l3 3 5-6',
  playground:'M6 3v18l15-9z',
+ cards:'M3 3h18v18H3zM3 9h18M11 9v12',
  builder:'M3 4h18v16H3zM3 10h18m-11 0v10',
  audit:'M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5m4-1v6l4 2',
  logout:'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
@@ -38,7 +40,7 @@ const brand='<div class="brand"><img src="/mark.svg" alt="">ANF <span>Admin cons
 const mesh=`<svg class="mesh" aria-hidden="true" viewBox="0 0 720 390" preserveAspectRatio="xMidYMid slice" fill="none">
 <defs><linearGradient id="m"><stop stop-color="#81f3bb" stop-opacity=".04"/><stop offset=".45" stop-color="#9cffc4"/><stop offset="1" stop-color="#5cc7a6" stop-opacity=".5"/></linearGradient><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#a0ffd4" opacity=".22"/></pattern></defs>
 <rect width="100%" height="100%" fill="url(#dots)"/>${Array.from({length:54},(_,i)=>`<path d="M -30 ${220+i*2.6} C 180 ${490-i*7}, 250 ${-185+i*8}, 418 ${110+i*3} S 620 ${460-i*7}, 782 ${46+i*4}" stroke="url(#m)" stroke-width=".86"/>`).join('')}</svg>`
-const tabs={overview:'Overview',assistant:'AI Connect',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',builder:'UI builder',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
+const tabs={overview:'Overview',assistant:'AI Connect',modules:'Modules',registry:'Service registry',applications:'Applications',importer:'API importer',workflows:'Workflows',capabilities:'Capabilities',agents:'AI agents',approvals:'Approvals',playground:'Playground',cards:'Card Studio',builder:'UI builder',models:'AI tools',audit:'Audit log',readiness:'Readiness',settings:'Settings'}
 let workflowChoice
 let state,page,timeout,epoch=0,chosen='',draftQuery='*'
 const when=d=>new Date(d).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Riyadh'})
@@ -453,7 +455,7 @@ function workflows(){
  return title('Design forms, connect authenticated APIs and approve changes.')+'<div id="flows" class="stack">Loading workflows…</div>'
 }
 const modulePage=()=>'<div class="stack" id="cmPanel">Loading modules…</div>'
-const pages={assistant:()=>title('Describe your integration, review the proposed tools and connect your agent.')+'<div id="assistant" class="stack">Loading assistant…</div>',registry:()=>title('Help agents find a service without granting access to it.')+'<div id="directory" class="stack"></div>',readiness,modules:modulePage,...Object.fromEntries(sections.map(k=>[k,modulePage])),overview,applications,importer,workflows,capabilities,agents,approvals,playground,builder,models,audit,settings}
+const pages={cards:()=>title('Customize interactive cards for ChatGPT. Save a private draft or publish to new results.')+'<div id="cardStudio" class="stack"></div>',assistant:()=>title('Describe your integration, review the proposed tools and connect your agent.')+'<div id="assistant" class="stack">Loading assistant…</div>',registry:()=>title('Help agents find a service without granting access to it.')+'<div id="directory" class="stack"></div>',readiness,modules:modulePage,...Object.fromEntries(sections.map(k=>[k,modulePage])),overview,applications,importer,workflows,capabilities,agents,approvals,playground,builder,models,audit,settings}
 async function render(){
  let v=++epoch
  let target=location.hash.slice(1)
@@ -479,6 +481,7 @@ async function render(){
    await mountFlows($('#flows'),{state,api,busy,toast,show,modal,selected:chosen,choice})
  }
  if(page==='models')setupModels()
+ if(page==='cards')await mountCards($('#cardStudio'),{api,esc,toast})
  if(page==='builder')await preview()
  if(page==='playground'){setupRun();if(target==='matches'&&$('#op')?.value==='revel.listEvents')await invoke('revel.listEvents',{query:'*'})}
 }
