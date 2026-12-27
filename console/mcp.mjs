@@ -374,7 +374,7 @@ export function mountMcp(app,{grants,translator,publishedCards=()=>({}),bookingA
       }
       const designs=route.proposal?{}:publishedCards(route,new Map(visible().map(r=>[r.id,tool(r).name])))
       const meta=route.proposal?null:presentation(route,result,{},designs,params._meta?.['openai/locale'])
-      if(meta)await translator?.localize(meta['anf/view'])
+      if(meta)await translator?.localize(meta['anf/view'],route.journey?'Revel':undefined)
       if(route.journey){
         const actions=Object.fromEntries(visible().filter(r=>r.journey&&['search','details','tickets','myTickets'].includes(r.journey))
           .map(r=>[r.journey,tool(r).name]))

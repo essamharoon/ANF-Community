@@ -103,3 +103,14 @@ test('private worker never gets external credentials and reuses common controls 
   }
   assert.equal(calls.length,3)
 })
+
+test('event cards request only their controls and keep the provider name intact',async()=>{
+  const calls=[]
+  const t=cardTranslator({ANF_CARD_TRANSLATE_URL:'http://anf-translator:5000/translate'},mock(calls))
+  const title='Search Example events by name'
+  const v=await t.localize({locale:'ar',designs:{search:{title,actions:[{label:'Compare tickets'}]}}},'Example')
+  assert.ok(calls.every(c=>c.q.length<=24))
+  assert.ok(calls.flatMap(c=>c.q).every(s=>!s.includes('Example')&&!s.includes('Confirm free reservation')))
+  assert.equal(v.packs.ar[title],'ar Search events by name · Example')
+  assert.equal(v.packs.ar['Compare tickets'],'ar Compare tickets')
+})
