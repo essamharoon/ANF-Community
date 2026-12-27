@@ -390,7 +390,7 @@ for(const [name,redirect_uri] of [
       const hidden=card.targets.find(t=>t.route==='posts.browsePosts')
       if(hidden)blocks.push({...button,target:hidden.id,inputs:[]})
       const command={op:'publish',id:card.id,revision:1,design:{...design,blocks}}
-      for(const invalid of [{type:'script'},{key:'private',type:'field'},{...button,target:'unapproved'},{...button,inputs:['private']}]){
+      for(const invalid of [{type:'script'},{...button,when:'secret',match:'present'},{key:'private',type:'field'},{...button,target:'unapproved'},{...button,inputs:['private']}]){
         await post('/admin/card',{...command,design:{...design,blocks:[{...base,...invalid}]}},400,false,{cookie,origin})
       }
       const copy=await admin('card',{...command,op:'copy'})

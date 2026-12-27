@@ -74,6 +74,9 @@ export function blockEditor({el,canvas,shadow,spec,draft,preview,esc:e,toast}){
     return `<div class="cs-props stack tight"><h3>${names[b.type]}</h3>${body}
       ${fixed?'':`<div class="cs-style"><label>Width<select data-bind="span">${option(2,'Full',b.span===2)}${option(1,'Half',b.span===1)}</select></label>
       <label>Align<select data-bind="align">${['start','center','end'].map(a=>option(a,a,b.align===a)).join('')}</select></label></div>`}
+      ${b.type!=='native'&&spec.bindings.length?`<label>Show block when<select data-bind="when">${option('','Always',!b.when)}${spec.bindings.map(k=>option(k,k,k===b.when)).join('')}</select></label>
+      ${b.when?`<label>Condition<select data-bind="match">${option('present','Has a value',b.match==='present')}${option('empty','Is empty',b.match==='empty')}${option('equals','Equals',b.match==='equals')}</select></label>
+      ${b.match==='equals'?`<label>Value<input data-bind="expected" maxlength="160" value="${e(b.expected||'')}"></label>`:''}`:''}`:''}
       <div class="row">${control('up','↑',selected===0)}${control('down','↓',selected===blocks().length-1)}
       ${control('duplicate','Duplicate',b.type==='native'||blocks().length>=24)}${control('remove','Remove',locked(b))}</div></div>`
   }
@@ -87,6 +90,7 @@ export function blockEditor({el,canvas,shadow,spec,draft,preview,esc:e,toast}){
     })
     el.innerHTML=`<div class="apart"><h3>Blocks</h3><div class="row">${control('undo','Undo',!past.length)}${control('redo','Redo',!future.length)}</div></div>
     <small>Drag to the canvas or click to add. ${spec.locked?'The service block is required for this step.':''}</small>
+    ${spec.kind==='collection'&&spec.bindings.length?`<div class="row"><button data-edit="summary">Summary template</button><button data-edit="list">Details template</button></div>`:''}
     <div class="cs-palette">${types.map(t=>`<button draggable="true" data-add="${t}"><b>${symbols[t]}</b>${names[t]}</button>`).join('')}</div>
     ${props(current())}`
   }
@@ -116,6 +120,18 @@ export function blockEditor({el,canvas,shadow,spec,draft,preview,esc:e,toast}){
     if(button.dataset.add)return insert(button.dataset.add)
     const b=current()
     switch(button.dataset.edit){
+      case 'summary':
+      case 'list':{
+        if(spec.kind!=='collection'||!spec.bindings.length)return
+        if(draft.blocks?.length&&!confirm('Replace the canvas with this template? Undo restores your edits.'))return
+        remember()
+        const compact=button.dataset.edit==='summary'
+        draft.blocks=spec.bindings.slice(0,compact?3:24).map((key,i)=>({
+          key,text:i?key.replaceAll('_',' '):'',type:i?'field':'heading',span:i&&compact?1:2,align:'start'
+        }))
+        selected=0
+        break
+      }
       case 'undo':return restore(past,future)
       case 'redo':return restore(future,past)
       case 'up':return move(selected,selected-1)
@@ -138,7 +154,11 @@ export function blockEditor({el,canvas,shadow,spec,draft,preview,esc:e,toast}){
     const t=event.target,k=t.dataset.bind,b=current()
     if(!k||!b)return
     remember()
-    if(k==='target'){
+    if(k==='when'){
+      b.when=t.value
+      b.match='present'
+      delete b.expected
+    }else if(k==='target'){
       b.target=t.value
       b.inputs=spec.targets.find(x=>x.id===b.target)?.args.map(()=> '')||[]
     }else if(k==='input')b.inputs[Number(t.dataset.index)]=t.value
@@ -146,7 +166,7 @@ export function blockEditor({el,canvas,shadow,spec,draft,preview,esc:e,toast}){
       b.key=t.value
       b.text=t.value?'':names[b.type]
     }else b[k]=k==='span'?Number(t.value):k==='primary'?t.checked:t.value
-    if(k==='text'){
+    if(k==='text'||k==='expected'){
       el.querySelector('[data-edit=undo]').disabled=false
       el.querySelector('[data-edit=redo]').disabled=true
       preview()
