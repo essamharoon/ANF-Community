@@ -10,3 +10,4 @@ console/test.mjs
 scripts/benchmark-reads.mjs
 scripts/load.mjs
 scripts/test-package.mjs
+scripts/recovery-drill.mjs
