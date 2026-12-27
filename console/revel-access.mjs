@@ -17,7 +17,7 @@ export const personal=id=>dashboards.find(d=>d.journey===id)
 // Only the current authenticated MCP invocation can supply this context.
 // Never derive a fan or destination from tool inputs, owner secrets or an agent key.
 const context=new AsyncLocalStorage()
-export const asFan=(grant,valid,invoke)=>context.run({grant,valid},invoke)
+export const asFan=(grant,valid,invoke,onTickets)=>context.run({grant,valid,onTickets},invoke)
 // A saved owner credential must never become a fan's delegated access.
 export function shareable(plan){
   if(!plan.share&&!plan.propose)return true
@@ -61,16 +61,19 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified',owner
     const d=personal(plan.journey)
     check(enabled&&plan.base===api&&step.path===d.path&&step.method==='GET'&&!plan.write&&allowed())
     if(owner)return projectResult([{name:'Configuration only. Connect through MCP and sign in to Revel to test.',open:d.open}],step)
-    const {grant,valid}=context.getStore()||{}
+    const {grant,valid,onTickets}=context.getStore()||{}
     const live=()=>active(grant)&&valid()&&allowed()
     check(live()&&grant.keys?.includes(d.key)&&await approved(live,[d.key]))
-    const data=await send(new URL(api+d.path),{method:'GET',headers:{Authorization:'Bearer '+grant.token},
+    const headers={Authorization:'Bearer '+grant.token}
+    if(d.key==='tickets'&&onTickets)headers['X-ANF-Ticket-View']='1'
+    const data=await send(new URL(api+d.path),{method:'GET',headers,
       active:live,onDenied:()=>{grant.token=null}})
     check(live()&&Array.isArray(data.results))
     const rows=data.results.map(r=>d.key==='invoices'?
       {name:r.seller_name,status:r.status,total:r.total_gross,currency:r.currency,open:d.open}:
       {name:r.event.name,start:r.event.start,status:r.status,tier:r.tier?.name,open:d.open})
     const out=projectResult(rows,{...step,columns:d.columns,root:''})
+    if(d.key==='tickets'&&onTickets)onTickets(data.results.slice(0,out.rows.length))
     out.truncated ||= !!data.next||data.count>rows.length
     return {...out,kind:'personal',message:out.truncated?'First results only. Continue in Revel for the full list.':
       rows.length?'Showing Revel’s default dashboard results. Manage records in Revel.':'No records returned by Revel.',actions:[{name:'Open '+d.title,open:d.open}]}

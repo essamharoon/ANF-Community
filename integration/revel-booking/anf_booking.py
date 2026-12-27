@@ -124,6 +124,7 @@ def issue(user, event, tier, count):
     require(isinstance(tickets, list) and len(tickets) == count)
     require(all(t.status == "active" and t.user_id == user.pk and t.tier_id == tier.pk
                 and t.event_id == event.pk for t in tickets))
+    return tickets
 
 
 def handle(request):
@@ -175,8 +176,27 @@ def handle(request):
         receipt = secrets.token_hex(12)
         with connection.cursor() as cursor:
             cursor.execute("INSERT INTO anf_free_receipts (request_id, reference) VALUES (%s,%s)", [key, receipt])
-        issue(user, event, tier, data["quantity"])
+        tickets = issue(user, event, tier, data["quantity"])
+        with connection.cursor() as cursor:
+            for ticket in tickets:
+                cursor.execute("INSERT INTO anf_ticket_receipts (ticket_hash, reference) VALUES (%s,%s)",
+                               [ticket_hash(ticket.pk), receipt])
     return dict(quote=quote, totalMinor=0, quantity=data["quantity"], reference=receipt, status="confirmed")
+
+
+def ticket_hash(pk):
+    return hashlib.sha256(str(pk).encode()).hexdigest()
+
+
+def annotate_tickets(payload, cursor):
+    # Only resolve IDs already in the authenticated dashboard response.
+    rows = {ticket_hash(row["id"]): row for row in payload["results"] if row.get("status") == "active"}
+    if rows:
+        slots = ",".join(["%s"] * len(rows))
+        cursor.execute("SELECT ticket_hash, reference FROM anf_ticket_receipts WHERE ticket_hash IN (" + slots + ")",
+                       list(rows))
+        for digest, reference in cursor.fetchall():
+            rows[digest]["anf_reference"] = reference
 
 
 def register_scope():
@@ -193,6 +213,21 @@ class Reservations:
         register_scope()
 
     def __call__(self, request):
+        if (request.path_info == "/api/dashboard/tickets" and request.method == "GET"
+                and request.headers.get("X-ANF-Ticket-View") == "1"
+                and request.headers.get("Authorization", "").startswith("Bearer ") and not request.COOKIES):
+            response = self.get_response(request)
+            if response.status_code == 200 and not response.streaming and not response.get("Content-Encoding"):
+                from django.db import connection
+                data = json.loads(response.content)
+                with connection.cursor() as cursor:
+                    annotate_tickets(data, cursor)
+                response.content = json.dumps(data).encode()
+                response["Content-Length"] = str(len(response.content))
+                response["Cache-Control"] = "private, no-store"
+                if "ETag" in response:
+                    del response["ETag"]
+            return response
         if request.path_info not in (QUOTE, CONFIRM):
             return self.get_response(request)
         from django.http import JsonResponse

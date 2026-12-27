@@ -8,6 +8,7 @@ import {Server} from '@modelcontextprotocol/sdk/server/index.js'
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import {ListResourcesRequestSchema,ReadResourceRequestSchema,ListToolsRequestSchema,CallToolRequestSchema} from '@modelcontextprotocol/sdk/types.js'
 import {routesFor} from './connectors.mjs'
+import {ticketView,privateTicket} from './ticket-view.mjs'
 import {flowRoutes} from './flows.mjs'
 
 const chatgpt='https://chatgpt.com/connector_platform_oauth_redirect'
@@ -303,6 +304,7 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
       // Hosts can cache descriptors across consent upgrades. Only execution grants access.
       if(canRequestBooking()&&items.some(r=>r.journey==='tickets'))tools.push(accessTool,...bookingTools)
       else if(canBook()&&eligible(agent(session.digest),items))tools.push(...bookingTools)
+      if(session.client==='anf-chatgpt'&&items.some(r=>r.journey==='myTickets'))tools.push(ticketView)
       return {tools}
     })
     server.setRequestHandler(CallToolRequestSchema,async({params})=>{
@@ -319,13 +321,25 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
         }
         return reserve({fan:session.fan,agentId:bookingAgent,valid:canBook},params.name,params.arguments)
       }
-      const route=visible().find(r=>tool(r).name===params.name)
-      const invoke=()=>current().runtime.invoke({credential,capability:route.id,input:params.arguments??{}})
+      const viewing=params.name===ticketView.name&&session.client==='anf-chatgpt'
+      const route=visible().find(r=>viewing?r.journey==='myTickets':tool(r).name===params.name)
+      const privateList=session.client==='anf-chatgpt'&&route?.journey==='myTickets'
+      const handle=id=>hash(session.ticketSalt+':'+id)
+      if(privateList)session.ticketSalt??=random()
+      let owned=[]
+      const collect=privateList?rows=>{owned=rows}:undefined
+      const invoke=()=>current().runtime.invoke({credential,capability:route.id,input:viewing?{}:params.arguments??{}})
       const out=route&&await (personal(route.journey)?
-        asFan(session.fan,()=>visible().some(r=>r.id===route.id),invoke):invoke())
+        asFan(session.fan,()=>visible().some(r=>r.id===route.id),invoke,collect):invoke())
       if(!out?.ok)return {isError:true,content:[{type:'text',text:'Read unavailable. Check inputs and access.'}]}
       if(!visible().some(r=>r.id===route.id))return {isError:true,content:[{type:'text',text:'Access changed.'}]}
       let result=out.result
+      if(viewing){
+        const found=owned.find(t=>t.id&&t.status==='active'&&handle(t.id)===params.arguments?.handle)
+        const ticket=privateTicket(found)
+        return ticket?{_meta:{'anf/ticket':ticket},content:[{type:'text',text:'Ticket displayed in the private view.'}]}:
+          {isError:true,content:[{type:'text',text:'Refresh My tickets to check availability.'}]}
+      }
       if(route.proposal){
         try{
           if(!result.validated)throw Error()
@@ -342,7 +356,12 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
           Object.assign(actions,bookingActions)
         }else if(canRequestBooking())actions.access=accessTool.name
         const lines=result.rows.map(row=>Object.entries(row).map(([k,v])=>k+' · '+String(v).replace(/[\r\n]+/g,' ')).join(' | '))
-        return {_meta:presentation(route,result,actions),structuredContent:{result},content:[{type:'text',text:[result.message,...lines,result.open,...(result.actions||[]).map(a=>a.name+' · '+a.open)].filter(Boolean).join('\n')}]}
+        const meta=presentation(route,result,actions)
+        if(privateList&&owned.length){
+          actions.view=ticketView.name
+          meta['anf/handles']=owned.map(t=>t.status==='active'&&t.id?handle(t.id):null)
+        }
+        return {_meta:meta,structuredContent:{result},content:[{type:'text',text:[result.message,...lines,result.open,...(result.actions||[]).map(a=>a.name+' · '+a.open)].filter(Boolean).join('\n')}]}
       }
       return {...(!route.proposal?{_meta:presentation(route,result,{})}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
     })
