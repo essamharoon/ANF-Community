@@ -1,3 +1,4 @@
+import {cardTranslator} from './card-language.mjs'
 import {incidents} from './incidents.mjs'
 import {offsite} from './offsite.mjs'
 import {launchReport} from './launch.mjs'
@@ -238,14 +239,15 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
   const grants=grantStore(db,opsEnv.ANF_SESSION_KEY,[origin,chain.fingerprint,bookingAgent,revelClientId,revelMode,process.env.ANF_MCP_REDIRECT_URIS])
-  const testMcp=mountMcp(app,{grants,publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>healthy&&!shutting&&recovery.ready()&&(!sync||sync.healthy())})
+  const translator=cardTranslator(opsEnv)
+  const testMcp=mountMcp(app,{grants,translator,publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>healthy&&!shutting&&recovery.ready()&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
   })
   app.get('/health/live',(_,res)=>res.json({ok:true,service:'anf-console',connected:config().connected,build:process.env.REVISION||'local'}))
   const small=express.json({limit:16384,inflate:false}),cardBody=express.json({limit:'64kb',inflate:false}),large=express.json({limit:'4mb',inflate:false})
-  app.use('/admin',auth.guard,(req,res,next)=>(req.path==='/import'?large:req.path==='/card'?cardBody:small)(req,res,next),auth.authenticate)
+  app.use('/admin',auth.guard,(req,res,next)=>(req.path==='/import'?large:['/card','/cards'].includes(req.path)?cardBody:small)(req,res,next),auth.authenticate)
   const action=(path,fn)=>app.post('/admin/'+path,async(req,res)=>{
     try{
       if(path==='card'&&req.body?.op==='publish'){
@@ -277,7 +279,7 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
     interval=setInterval(maintain,60000)
     interval.unref()
   }
-  const publishedCards=cardStudio({current:()=>live,action,tx,read,save,log})
+  const publishedCards=cardStudio({translator,current:()=>live,action,tx,read,save,log})
   installDirectory({app,directoryA2a,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
   flow.install(action)

@@ -100,7 +100,7 @@ The owner publishes cards. Optional team roles allow preview or draft editing wi
 - **Save draft** stores a workspace-only edit. **Publish** makes the current
   design available to new MCP results. Existing chat messages retain the
   previous result. Refresh cached tool definitions once when upgrading from
-  the previous widget to `journeys-v12`.
+  the previous widget to `journeys-v13`.
 - **Version history → Load as draft** restores a design for review. Publish it
   to roll back. The console retains the latest 20 published versions per card.
 
@@ -143,6 +143,10 @@ its mapping. Event artwork uses the approved Revel media source.
 
 ### Language and visibility
 
-The widget uses the host locale hint, with browser language as a fallback. Select English or 日本語 in Preview language. Built-in controls support Japanese and English. Other languages fall back to English for these controls. Provider text, custom labels, booking references and identifiers remain in their supplied form. Locale changes presentation only. Chat language and the client locale can differ.
+Leave **Card language** blank to follow the ANF deployment default (`ANF_CARD_LANGUAGE`). When both are blank, new cards use ChatGPT’s `openai/locale`, then the host or browser language, then English. The language of a typed message may differ. Set a BCP 47 language tag such as `ar-SA`, `en` or `zh-Hant-TW` to pin one card. Save and publish to apply changes. **Preview language → Other** simulates a host preference without saving it. A pinned language takes priority even when translations are unavailable.
+
+Dates, numeric blocks, quantities and reading direction use the resolved locale. For automatic translation across devices configure a trusted [LibreTranslate-compatible endpoint](https://docs.libretranslate.com/api/operations/translate/) in `ANF_CARD_TRANSLATE_URL`, optionally with `ANF_CARD_TRANSLATE_KEY`. Use the full public HTTPS endpoint on port 443. It must support batches of English labels, the target language and preservation of `{n}` placeholders. Verify labels for important actions in Preview. Use English source copy for automatic translation.
+
+When enabled, ANF sends interface text including headings, field labels, static text, buttons and action prompts, including drafts during preview. Do not put secrets or personal information in display copy. ANF caches translations in memory for up to one hour. Runtime records, form values, references, QR data and confirmation tokens are excluded. The widget never calls an external translator directly. It can use an already available [on-device translator](https://developer.chrome.com/docs/ai/translator-api) when the host permits it. Without translation support, Japanese built-in labels remain available and other labels retain their source text. Locale does not change permissions, tool inputs or payment values.
 
 For community reads, enable **Search displayed results** to filter rendered rows locally. It never queries additional records. **Show custom action buttons** controls configured action blocks. Providers keep their own native controls. The preview uses sample data. To remove a saved design, select it and choose **Delete saved design**. The live layout and earlier published versions remain available.

@@ -69,7 +69,7 @@ export function fanPermissions(record,flows){
 }
 
 // One issuer and one writer per console. Persistence requires an independent vault key.
-export function mountMcp(app,{grants,publishedCards=()=>({}),bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
+export function mountMcp(app,{grants,translator,publishedCards=()=>({}),bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
   const scopes=reserve?[scope,'anf.book']:[scope]
   const full=scopes.join(' ')
   // This tool requests fresh consent. It cannot mint a token, quote or book.
@@ -373,6 +373,8 @@ export function mountMcp(app,{grants,publishedCards=()=>({}),bookingAgent,reserv
         }catch{return {isError:true,content:[{type:'text',text:'Draft unavailable. Check pending requests in Workflows.'}]}}
       }
       const designs=route.proposal?{}:publishedCards(route,new Map(visible().map(r=>[r.id,tool(r).name])))
+      const meta=route.proposal?null:presentation(route,result,{},designs,params._meta?.['openai/locale'])
+      if(meta)await translator?.localize(meta['anf/view'])
       if(route.journey){
         const actions=Object.fromEntries(visible().filter(r=>r.journey&&['search','details','tickets','myTickets'].includes(r.journey))
           .map(r=>[r.journey,tool(r).name]))
@@ -383,14 +385,14 @@ export function mountMcp(app,{grants,publishedCards=()=>({}),bookingAgent,reserv
           Object.assign(actions,bookingActions)
         }else if(canRequestBooking())actions.access=accessTool.name
         const lines=result.rows.map(row=>Object.entries(row).map(([k,v])=>k+' · '+String(v).replace(/[\r\n]+/g,' ')).join(' | '))
-        const meta=presentation(route,result,actions,designs,params._meta?.['openai/locale'])
+        meta['anf/actions']=actions
         if(privateList&&owned.length){
           actions.view=ticketView.name
           meta['anf/handles']=owned.map(t=>t.status==='active'&&t.id?handle(t.id):null)
         }
         return {_meta:meta,structuredContent:{result},content:[{type:'text',text:[result.message,...lines,result.open,...(result.actions||[]).map(a=>a.name+' · '+a.open)].filter(Boolean).join('\n')}]}
       }
-      return {...(!route.proposal?{_meta:presentation(route,result,{},designs,params._meta?.['openai/locale'])}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
+      return {...(meta?{_meta:meta}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
     })
     // Internal, request-only proof. OAuth tokens never work as REST keys.
     proofs.set(credential,session.digest)

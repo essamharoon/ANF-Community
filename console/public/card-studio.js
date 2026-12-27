@@ -1,5 +1,5 @@
 import {blockEditor,editorCSS} from './block-editor.js'
-import {mount,css,markup} from './card-renderer.js'
+import {cardLanguages,mount,css,markup} from './card-renderer.js'
 
 // Preview with public fixture art and fictional values. No MCP host, account
 // information, usable QR codes or provider requests for personal data.
@@ -30,10 +30,12 @@ function sample(spec,designs){
 }
 
 export async function mountCards(node,{api,esc:e,toast,role='owner'}){
-  const {cards,scratch}=await api('cards')
+  const {cards,scratch,defaultLanguage,translation}=await api('cards')
+  const {tag,device}=cardLanguages()
+  const browser=tag(navigator.language)||'en'
   cards.push(scratch)
   const providers=[...new Set(cards.map(c=>c.provider))].sort()
-  let card=cards.find(c=>c.kind==='myTickets')||cards[0],draft,variant,phone=true,locale="en"
+  let card=cards.find(c=>c.kind==='myTickets')||cards[0],draft,variant,phone=true,locale='',custom=''
   const get=s=>node.querySelector(s)
   const saved=()=>variant?.design||card.draft||card.published.design
   const dirty=()=>JSON.stringify(draft)!==JSON.stringify(saved())
@@ -80,6 +82,8 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
         <div class="apart"><h2>${e(variant?.design.title||card.name)}</h2><span class="cs-live">${standalone?'Unbound':variant?'Source · v'+card.published.version:'Live · v'+card.published.version}</span></div>
         <small id="csStatus" role="status"></small>
         <label>Heading${input('title',draft.title,'Heading')}</label>
+        <label>Card language<input data-prop="language" value="${e(draft.language||'')}" placeholder="${e(defaultLanguage||'Automatic · ChatGPT language')}" maxlength="64"></label>
+        <small>Leave blank to follow ${e(defaultLanguage?'ANF ('+defaultLanguage+')':'ChatGPT')}. Enter a language code such as fr or ar to override.</small>
         ${card.sections.map(({key,label,initial})=>`
           <label class="row check"><input type="checkbox" data-prop="${e(key)}" ${(draft[key]??initial)?'checked':''}>${e(label)}</label>`).join('')}
         <div id="csBlocks" class="stack tight"></div>
@@ -106,7 +110,9 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
       </section>
       <section class="cs-stage panel">
         <div class="apart"><h3>Canvas</h3><div class="row"><button id="csMode">Preview</button><button id="csPhone" aria-pressed="${phone}">Phone</button><button id="csWide" aria-pressed="${!phone}">Wide</button></div></div>
-        <div class="apart"><small>Sample data · No live actions</small><label>Preview language<select id="csLanguage">${opt('en','English',locale==='en')}${opt('ja','日本語',locale==='ja')}</select></label></div>
+        <div class="apart"><small>Sample data · No live actions</small><label>Preview language<select id="csLanguage">${opt('','Browser · '+browser,!locale)}${opt('en','English',locale==='en')}${opt('ja','日本語',locale==='ja')}${opt('custom','Other…',locale==='custom')}</select></label>
+        <label id="csOther" ${locale==='custom'?'':'hidden'}>Language code<input maxlength="64" value="${e(custom)}" placeholder="pt-BR"></label></div>
+        <small id="csLocale" role="status"></small>
         <div id="csCanvas"></div>
       </section>
     </div>`
@@ -122,14 +128,37 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
     if(variant)node.querySelectorAll('[data-op=load],[data-op=restore]').forEach(b=>b.hidden=true)
     const canvas=get('#csCanvas'),shadow=canvas.attachShadow({mode:'open'})
     const editor=blockEditor({el:get('#csBlocks'),canvas,shadow,spec:card,draft,preview,esc:e,toast})
-    function preview(){
+    let timer,seq=0
+    function preview(packs=null){
+      clearTimeout(timer)
+      const rev=++seq
+      const hint=locale==='custom'?tag(custom):locale||browser
+      const language=tag(draft.language)||defaultLanguage||hint||browser
+      const locked=!!(draft.language||defaultLanguage)
+      get('#csLanguage').disabled=locked
+      get('#csOther').hidden=locked||locale!=='custom'
+      const status=get('#csLocale')
+      const invalid=draft.language&&!tag(draft.language)||!locked&&!hint
+      status.textContent=invalid?'Enter a valid language code.':(locked?'ANF · ':'Preview · ')+language
+      if(!invalid&&!/^en(-|$)/.test(language)&&!packs){
+        timer=setTimeout(async()=>{
+          let result={}
+          try{
+            if(translation)result=(await api('cards',{previewLanguage:language,design:draft})).packs
+            if(!result[language])result=await device(language,{preview:draft})
+          }catch{}
+          if(rev!==seq||!canvas.isConnected)return
+          if(result[language])preview(result)
+          else if(!/^ja(-|$)/.test(language))status.textContent+=' · Translation unavailable. Showing source labels.'
+        },450)
+      }
       get('#csStatus').textContent=dirty()?'Unsaved changes':variant?(!standalone&&JSON.stringify(card.published.design)===JSON.stringify(variant.design)?'Live · v'+card.published.version:'Saved design · '+card.name):card.draft?'Saved draft · Only visible in the console':'Viewing published version'
       get('[data-op=discard]').disabled=!dirty()&&(!!variant||!card.draft)
       canvas.classList.toggle('cs-phone',phone)
       const designs=Object.fromEntries(cards.filter(c=>c.route===card.route).map(c=>[c.kind,c===card?draft:c.published.design]))
       shadow.innerHTML='<style>'+css.replace('body{',':host{').replace('@media(max-width:420px)','@container (max-width:420px)')+':host{color-scheme:light;container-type:inline-size}header{overflow-wrap:anywhere}'+editorCSS+'</style>'+markup
       get('#csMode').textContent=editor.editing?'Preview':'Edit'
-      mount(shadow,{...sample(card,designs),locale,edit:draft,targets:card.targets,interactive:!editor.editing})
+      mount(shadow,{...sample(card,designs),locale:hint,defaultLanguage,packs,edit:draft,targets:card.targets,interactive:!editor.editing})
       editor.decorate()
       shadow.querySelectorAll('button,input').forEach(el=>{
         if(editor.editing||!el.closest('.cell.button')&&!(draft.filterRows&&el.closest('form')))el.disabled=true
@@ -141,6 +170,7 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
       else draw()
     }
     get('#csProvider').onchange=ev=>select(cards.find(c=>c.provider===ev.target.value))
+    get('#csOther input').oninput=ev=>{custom=ev.target.value;preview()}
     get('#csLanguage').onchange=ev=>{locale=ev.target.value;preview()}
     get('#csCard').onchange=ev=>{
       const id=ev.target.value
@@ -151,6 +181,7 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
       if(!t.dataset.prop)return
       const [k,i,f]=t.dataset.prop.split('.')
       if(f)draft[k][i][f]=f==='visible'?t.checked:t.value
+      else if(k==='language'&&!t.value.trim())delete draft.language
       else draft[k]=t.type==='checkbox'?t.checked:t.value
       for(const section of card.sections){
         if(!section.actions)continue

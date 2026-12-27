@@ -1,3 +1,4 @@
+import {cardLanguages} from './public/card-renderer.js'
 import {revelSections} from './revel-cards.mjs'
 import {destinations,layoutOptions,layout,bindActions} from './card-layout.mjs'
 import {randomUUID,createHash} from 'node:crypto'
@@ -67,12 +68,14 @@ function validate(spec,input){
     check(input[key]===undefined||typeof input[key]==='boolean','Invalid section visibility.')
     sections[key]=input[key]??spec.defaults[key]
   }
-  return {...sections,...layout(spec,input.blocks,label),title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
+  const language=cardLanguages().tag(input.language)
+  check(input.language===undefined||input.language===''||language,'Use a language code such as fr or zh-TW, or leave it blank for automatic selection.')
+  return {...(language?{language}:{}),...sections,...layout(spec,input.blocks,label),title:label(input.title),color:input.color,spacing:input.spacing,fields,actions:items('actions')}
 }
 const scratch={id:'standalone',route:'unbound',kind:'template',provider:'Unbound designs',name:'Blank canvas',
   sections:[],bindings:[],targets:[],fixed:[],optional:[],editableLabels:[],locked:false,artwork:false,
   defaults:{title:'Untitled card',color:'#006b53',spacing:'standard',fields:[],actions:[],blocks:[]}}
-export function cardStudio({current,read,save,tx,log,action}){
+export function cardStudio({translator,current,read,save,tx,log,action}){
   const key=id=>'card:'+id
   const record=spec=>read(key(spec.id),{revision:0,history:[{version:1,at:null,design:spec.defaults}]})
   function catalog(){
@@ -84,7 +87,15 @@ export function cardStudio({current,read,save,tx,log,action}){
     return {...spec,revision,draft,variants,published:history[0],versions:history.map(({version,at,design})=>({version,at,title:design.title})),
       library:library.map(({id,design})=>({id,title:design.title}))}
   }
-  action('cards',()=>({cards:catalog().map(summary),scratch:summary(scratch)}))
+  action('cards',async({previewLanguage,design}={})=>{
+    if(previewLanguage){
+      const locale=cardLanguages().tag(previewLanguage)
+      check(locale&&design,'Invalid preview language.')
+      const view=await translator.localize({locale,designs:{preview:design}})
+      return {packs:view.packs||{}}
+    }
+    return {cards:catalog().map(summary),scratch:summary(scratch),defaultLanguage:translator?.defaultLanguage,translation:translator?.enabled}
+  })
   action('card',({id,revision,op,design,version,copy,variant,title,template},res)=>tx(()=>{
     const spec=id===scratch.id?scratch:catalog().find(c=>c.id===id)
     check(spec,'Card mapping changed. Reload Card Studio.')
@@ -105,7 +116,7 @@ export function cardStudio({current,read,save,tx,log,action}){
         const base=record(scratch).variants?.find(x=>x.id===template)?.design
         check(base?.blocks?.length&&spec!==scratch,'Choose a saved template with content.')
         const blocks=[...base.blocks,...clean.blocks]
-        Object.assign(clean,validate(spec,{...clean,color:base.color,spacing:base.spacing,blocks}))
+        Object.assign(clean,validate(spec,{...clean,language:base.language,color:base.color,spacing:base.spacing,blocks}))
       }
       state.variants.push({id:randomUUID(),design:clean})
     }
