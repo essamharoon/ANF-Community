@@ -29,7 +29,7 @@ function sample(spec,designs){
   return {data,designs,pass,demo}
 }
 
-export async function mountCards(node,{api,esc:e,toast}){
+export async function mountCards(node,{api,esc:e,toast,role='owner'}){
   const {cards}=await api('cards')
   if(!cards.length){
     node.innerHTML='<section class="panel pad stack"><h2>No shared cards yet</h2><p>Publish a read operation or share a read workflow. Its card will appear here automatically.</p><div class="row"><a href="#importer" class="btn primary">Connect an API</a><a href="#workflows" class="btn">Workflows</a></div></section>'
@@ -101,6 +101,9 @@ export async function mountCards(node,{api,esc:e,toast}){
         <div id="csCanvas"></div>
       </section>
     </div>`
+    if(role!=='owner')node.querySelectorAll('[data-op]').forEach(b=>{
+      if(role!=='editor'||b.dataset.op!=='save')b.hidden=true
+    })
     const canvas=get('#csCanvas'),shadow=canvas.attachShadow({mode:'open'})
     const editor=blockEditor({el:get('#csBlocks'),canvas,shadow,spec:card,draft,preview,esc:e,toast})
     function preview(){

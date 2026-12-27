@@ -483,6 +483,12 @@ async function render(){
  const data=await api('state')
  if(v!==epoch)return
  state=data
+ if(data.member){
+   const {role,id}=data.member
+   root.innerHTML=`<main style="margin:0;width:100%"><header class="apart"><b>Card Studio · ${esc(id)} · ${esc(role)}</b><button data-action="logout">Sign out</button></header>
+     <section class="page stack"><small>${role==='editor'?'You can save drafts. The owner reviews and publishes changes.':'Preview only. Changes will not be saved.'}</small><div id="cardStudio"></div></section></main>`
+   return mountCards($('#cardStudio'),{api,esc,toast,role})
+ }
  const labels={overview:'Workspace',applications:'Integrations',agents:'Access',playground:'Tools'}
  root.innerHTML=`<aside>${brand}<nav>${Object.entries(tabs).map(([k,name])=>`${labels[k]?`<div class="over">${labels[k]}</div>`:''}<a href="#${k}" class="${(page===k||(k==='modules'&&sections.includes(page)))?'active':''}">${icon(k)}${name}${k==='approvals'&&pending().length?`<b>${pending().length}</b>`:''}</a>`).join('')}</nav>
  <div class="foot"><a href="#settings"><small>ANF v${esc(state.release.current)}${state.release.updates.newer?' · Update available':''}</small></a><div class="row"><div class="av">A</div><div>Workspace<small>Owner</small></div><button class="plain" aria-label="Sign out" title="Sign out" data-action="logout">${icon('logout')}</button></div></div></aside>

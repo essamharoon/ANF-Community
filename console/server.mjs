@@ -64,7 +64,7 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
   const theme=()=>read('theme',!revelEnabled?{headline:'Collection',color:'#09694d',cta:'View details'}:{headline:'AFC Asian Cup Saudi Arabia 2027',color:'#6331b7',cta:'View match'})
   const revel=revelEnabled?catalog(transport):null,playKey=secret()
   const recovery=resilience({db,ops,read,save,chain,log})
-  const auth=security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner})
+  const auth=security({teamSetting:opsEnv.ANF_CARD_TEAM,onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner})
   const gate=()=>{
     if(protectedOwner)ok(auth.status().mfa,'Set up MFA in Settings before managing access or connecting external workflows.')
   }
