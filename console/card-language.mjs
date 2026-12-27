@@ -5,6 +5,20 @@ import {outbound} from './outbound.mjs'
 
 const {ja,tag,labels}=cardLanguages()
 
+// Translate complete, unambiguous UI phrases. Inject quantities only in the
+// renderer, since a translation model may rewrite or remove a placeholder.
+const quantities=new Map([
+  ['{n} ticket','Number of tickets'],['{n} tickets','Number of tickets'],
+  ['Limit · {n} ticket per person','Maximum tickets per person'],
+  ['Limit · {n} tickets per person','Maximum tickets per person']
+])
+const prompts=new Map([
+  ['Connect for free reservations','Sign in to book free tickets'],
+  ['Compare tickets','Compare ticket prices'],
+  ['Event information by name','Event details'],
+  ['Search events by name','Search for events by name']
+])
+
 // Only this fixed Compose peer may use cleartext. Resolve once and pin the
 // private IPv4 address. Do not forward a remote translator key or follow redirects.
 const sibling='http://anf-translator:5000/translate'
@@ -80,11 +94,12 @@ export function cardTranslator(env={},send){
       const original=labels(group).filter(s=>!Object.hasOwn(base,s)).slice(0,220)
       if(!original.length)return
       // Keep the provider name out of machine translation. Preserve it as a separate attribution.
-      const prepared=original.map(s=>{
+      const unbranded=original.map(s=>{
         if(!brand||!s.includes(brand))return s
         return s.replaceAll(brand+'’s','').replaceAll(brand,'').replace(/ +/g,' ')
           .replace(/ (on|in|with|by)(?= *[.↗…]| *$)/g,'').trim()
       })
+      const prepared=unbranded.map(s=>quantities.get(s)||prompts.get(s)||s)
       const common=[],custom=[]
       prepared.forEach((text,i)=>{
         if(text)(Object.hasOwn(ja,original[i])?common:custom).push(text)
@@ -109,7 +124,8 @@ export function cardTranslator(env={},send){
         const key=prepared[i]
         if(!Object.hasOwn(translated,key))return []
         const value=translated[key]
-        return [[s,key===s?value:value+' · '+brand]]
+        if(quantities.has(s))return [[s,value+' · {n}']]
+        return [[s,unbranded[i]===s?value:value+' · '+brand]]
       }))
       if(Object.keys(result).length)packs[code]={...base,...result}
     }))
