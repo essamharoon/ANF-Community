@@ -82,7 +82,7 @@ export function blockEditor({el,canvas,shadow,spec,draft,preview,esc:e,toast}){
   }
   function render(){
     const types=Object.keys(names).filter(t=>{
-      if(t==='native')return draft.blocks&&!blocks().some(b=>b.type==='native')
+      if(t==='native')return spec.kind!=='template'&&draft.blocks&&!blocks().some(b=>b.type==='native')
       if(t==='button')return spec.targets.length
       if(t==='image')return spec.artwork
       if(['field','date','number'].includes(t))return spec.bindings.length

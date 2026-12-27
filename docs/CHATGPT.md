@@ -83,7 +83,7 @@ For your own application, replace the sample with an authenticated, scoped backe
 Open **Tools → Card Studio** at `/#cards`. Choose a provider, then a card.
 Each published API read and shared read workflow has a default version 1.
 Proposals, unshared workflows and directory-only listings do not have a result card.
-The workspace owner edits cards for connected providers.
+The owner publishes cards. Optional team roles allow preview or draft editing within the workspace.
 
 - Change the heading, accent or spacing. For ordinary reads, customize labels,
   hide fields and move fields up in the approved result projection.
@@ -100,7 +100,7 @@ The workspace owner edits cards for connected providers.
 - **Save draft** stores a workspace-only edit. **Publish** makes the current
   design available to new MCP results. Existing chat messages retain the
   previous result. Refresh cached tool definitions once when upgrading from
-  the previous widget to `journeys-v11`.
+  the previous widget to `journeys-v12`.
 - **Version history → Load as draft** restores a design for review. Publish it
   to roll back. The console retains the latest 20 published versions per card.
 
@@ -111,8 +111,11 @@ to a new provider or column schema starts a fresh design history.
 
 ### Build a card without code
 
-1. Choose a provider and a published result. Select **New card**, give it a
-   heading and start from an empty canvas. The selected source supplies one
+1. Select **New card**, enter a name, choose a data source and select **Create card**.
+   A separate named design appears immediately in the card selector. To start
+   before an API is available, choose **Unbound designs · Blank canvas** and
+   save static content. Later choose **New card**, a connected source and
+   **Start from** to bind a copy. The selected source supplies one
    row per card. Ticket, confirmation and demo screens retain a required
    service block containing the controls for that step.
 2. Drag blocks onto the canvas or click to add them. Select a block to bind an
@@ -136,3 +139,10 @@ The picker lists shared reads and approved proposals on the same API origin.
 Personal and protected screens keep their built-in actions. Only tools in
 the viewer's grant appear in a live card. If an action changes, reselect
 its mapping. Event artwork uses the approved Revel media source.
+
+
+### Language and visibility
+
+The widget uses the host locale hint, with browser language as a fallback. Select English or 日本語 in Preview language. Built-in controls support Japanese and English. Other languages fall back to English for these controls. Provider text, custom labels, booking references and identifiers remain in their supplied form. Locale changes presentation only. Chat language and the client locale can differ.
+
+For community reads, enable **Search displayed results** to filter rendered rows locally. It never queries additional records. **Show custom action buttons** controls configured action blocks. Providers keep their own native controls. The preview uses sample data. To remove a saved design, select it and choose **Delete saved design**. The live layout and earlier published versions remain available.

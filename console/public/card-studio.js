@@ -19,33 +19,32 @@ function sample(spec,designs){
     myTickets:{name,start,tier,status:'active'},services:{name:'Profile',open:'https://revel.eh4.me/account/profile'},
     organizations:{name:'Sample organization',city:'Riyadh',open:'https://revel.eh4.me/organizations'},
     myInvoices:{name:'Sample invoice',status:'Paid',total:50,currency:'SAR'},
-    collection:Object.fromEntries(spec.defaults.fields.map((f,i)=>[f.key,'Sample value '+(i+1)]))
+    template:{},collection:Object.fromEntries(spec.defaults.fields.map((f,i)=>[f.key,'Sample value '+(i+1)]))
   }[type]||{name,start,status:'Active'}
   const pass=kind==='pass'?{...details,tier,reference:'DEMO-0015',number:'SAMPLE-15',
     matrix:Array.from({length:21},(_,i)=>Array.from({length:21},(_,j)=>Number((i*j+i+j)%7<3)).join(''))}:null
-  const actions=type==='collection'?{}:{search:'search',details:'details',tickets:'tickets',view:'view',myTickets:'myTickets',quote:'quote',confirm:'confirm'}
+  const actions=['template','collection'].includes(type)?{}:{search:'search',details:'details',tickets:'tickets',view:'view',myTickets:'myTickets',quote:'quote',confirm:'confirm'}
   const data={structuredContent:{result:{kind:type==='search'?'events':type,rows:[row]}},
     _meta:{'anf/actions':actions,'anf/view':{type,designs,fields:spec.defaults.fields.map(f=>f.key)},'anf/confirmation':'sample','anf/handles':['sample']}}
   return {data,designs,pass,demo}
 }
 
 export async function mountCards(node,{api,esc:e,toast,role='owner'}){
-  const {cards}=await api('cards')
-  if(!cards.length){
-    node.innerHTML='<section class="panel pad stack"><h2>No shared cards yet</h2><p>Publish a read operation or share a read workflow. Its card will appear here automatically.</p><div class="row"><a href="#importer" class="btn primary">Connect an API</a><a href="#workflows" class="btn">Workflows</a></div></section>'
-    return
-  }
+  const {cards,scratch}=await api('cards')
+  cards.push(scratch)
   const providers=[...new Set(cards.map(c=>c.provider))].sort()
-  let card=cards.find(c=>c.kind==='myTickets')||cards[0],draft,phone=true
+  let card=cards.find(c=>c.kind==='myTickets')||cards[0],draft,variant,phone=true,locale="en"
   const get=s=>node.querySelector(s)
-  const saved=()=>card.draft||card.published.design
+  const saved=()=>variant?.design||card.draft||card.published.design
   const dirty=()=>JSON.stringify(draft)!==JSON.stringify(saved())
-  function open(next){
+  function open(next,selected){
+    variant=selected
     card=next
     draft=structuredClone(saved())
     draw()
   }
   function draw(){
+    const standalone=card.kind==='template'
     const list=cards.filter(c=>c.provider===card.provider)
     const opt=(v,text,on)=>`<option value="${e(v)}" ${on?'selected':''}>${e(text)}</option>`
     const input=(key,value,name)=>`<input data-prop="${key}" aria-label="${e(name)}" value="${e(value)}" maxlength="160" required>`
@@ -63,17 +62,26 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
     }
     node.innerHTML=`<div class="panel pad cs-select">
       <label>Service provider<select id="csProvider">${providers.map(p=>opt(p,p,p===card.provider)).join('')}</select></label>
-      <label>Card · ${list.length}<select id="csCard">${list.map(c=>opt(c.id,c.name+(c.draft?' · Draft':''),c===card)).join('')}</select></label>
-      <div class="row"><button id="csNew">＋ New card</button><button data-op="save">Save draft</button><button class="primary" data-op="publish">Publish</button></div>
+      <label>Card · ${list.reduce((n,c)=>n+1+c.variants.length,0)}<select id="csCard">${list.map(c=>opt(c.id,c.name+(c.draft?' · Draft':''),c===card&&!variant)+c.variants.map(v=>opt(v.id,'↳ '+v.design.title,v===variant)).join('')).join('')}</select></label>
+      <div class="row"><button id="csNew" ${role==='viewer'?'hidden':''}>＋ New card</button><button data-op="save">Save draft</button><button class="primary" data-op="publish">Publish</button></div>
     </div>
-    <div class="cs-grid">
+    <section class="panel pad stack" id="csCreate" hidden>
+      <h2>Create a new card</h2>
+      <div class="cs-style"><label>Card name<input id="csName" maxlength="160" placeholder="e.g. Order summary"></label>
+      <label>Data source<select id="csSource">${cards.map(c=>opt(c.id,c.provider+' · '+c.name+' · '+c.route,c===card)).join('')}</select></label></div>
+      ${scratch.variants.some(x=>x.design.blocks.length)?`<label>Start from<select id="csTemplate"><option value="">Blank canvas</option>${scratch.variants.filter(x=>x.design.blocks.length).map(x=>opt(x.id,x.design.title,false)).join('')}</select></label>`:''}
+      <small>A new design is saved separately. The selected source keeps its current live card until you publish.</small>
+      <div class="row"><button id="csCancel">Cancel</button><button id="csCreateSave" class="primary">Create card</button></div>
+      <small id="csCreateError" role="alert"></small>
+    </section>
+    ${standalone?`<div class="panel pad stack"><b>Unbound design</b><small>Create a card here before connecting a service. After saving, choose New card, select an approved data source and pick the saved design under Start from.</small><a href="#importer">Connect an API</a></div>`:''}
+    <div class="cs-grid" ${standalone&&!variant?'hidden':''}>
       <section class="panel pad stack">
-        <div class="apart"><h2>${e(card.name)}</h2><span class="cs-live">Live · v${card.published.version}</span></div>
+        <div class="apart"><h2>${e(variant?.design.title||card.name)}</h2><span class="cs-live">${standalone?'Unbound':variant?'Source · v'+card.published.version:'Live · v'+card.published.version}</span></div>
         <small id="csStatus" role="status"></small>
         <label>Heading${input('title',draft.title,'Heading')}</label>
-        ${['showSearch','showDemo'].filter(key=>key in card.defaults).map(key=>`
-          <label class="row check"><input type="checkbox" data-prop="${key}" ${(draft[key]??card.defaults[key])?'checked':''}>
-          ${key==='showSearch'?'Show event search':'Show demo actions'}</label>`).join('')}
+        ${card.sections.map(({key,label,initial})=>`
+          <label class="row check"><input type="checkbox" data-prop="${e(key)}" ${(draft[key]??initial)?'checked':''}>${e(label)}</label>`).join('')}
         <div id="csBlocks" class="stack tight"></div>
         <details><summary>Appearance</summary>
         <div class="cs-style"><label>Accent<input type="color" data-prop="color" value="${e(draft.color)}"></label>
@@ -94,53 +102,69 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
         </div></details>
         <small>Source · <code>${e(card.route)}</code></small>
         <button data-op="discard">Discard edits</button>
+        ${variant?'<button data-op="deletevariant">Delete saved design</button>':''}
       </section>
       <section class="cs-stage panel">
         <div class="apart"><h3>Canvas</h3><div class="row"><button id="csMode">Preview</button><button id="csPhone" aria-pressed="${phone}">Phone</button><button id="csWide" aria-pressed="${!phone}">Wide</button></div></div>
-        <small>Sample data · No live actions</small>
+        <div class="apart"><small>Sample data · No live actions</small><label>Preview language<select id="csLanguage">${opt('en','English',locale==='en')}${opt('ja','日本語',locale==='ja')}</select></label></div>
         <div id="csCanvas"></div>
       </section>
     </div>`
+    if(standalone){
+      get('[data-op=publish]').hidden=true
+      get('[data-op=save]').hidden=!variant
+      get('[data-op=copy]').closest('details').hidden=true
+      get('[data-op=restore]').closest('details').hidden=true
+    }
     if(role!=='owner')node.querySelectorAll('[data-op]').forEach(b=>{
       if(role!=='editor'||b.dataset.op!=='save')b.hidden=true
     })
+    if(variant)node.querySelectorAll('[data-op=load],[data-op=restore]').forEach(b=>b.hidden=true)
     const canvas=get('#csCanvas'),shadow=canvas.attachShadow({mode:'open'})
     const editor=blockEditor({el:get('#csBlocks'),canvas,shadow,spec:card,draft,preview,esc:e,toast})
     function preview(){
-      get('#csStatus').textContent=dirty()?'Unsaved changes':card.draft?'Saved draft · Only visible in the console':'Viewing published version'
-      get('[data-op=discard]').disabled=!dirty()&&!card.draft
+      get('#csStatus').textContent=dirty()?'Unsaved changes':variant?(!standalone&&JSON.stringify(card.published.design)===JSON.stringify(variant.design)?'Live · v'+card.published.version:'Saved design · '+card.name):card.draft?'Saved draft · Only visible in the console':'Viewing published version'
+      get('[data-op=discard]').disabled=!dirty()&&(!!variant||!card.draft)
       canvas.classList.toggle('cs-phone',phone)
       const designs=Object.fromEntries(cards.filter(c=>c.route===card.route).map(c=>[c.kind,c===card?draft:c.published.design]))
       shadow.innerHTML='<style>'+css.replace('body{',':host{').replace('@media(max-width:420px)','@container (max-width:420px)')+':host{color-scheme:light;container-type:inline-size}header{overflow-wrap:anywhere}'+editorCSS+'</style>'+markup
       get('#csMode').textContent=editor.editing?'Preview':'Edit'
-      mount(shadow,{...sample(card,designs),edit:draft,targets:card.targets,interactive:!editor.editing})
+      mount(shadow,{...sample(card,designs),locale,edit:draft,targets:card.targets,interactive:!editor.editing})
       editor.decorate()
       shadow.querySelectorAll('button,input').forEach(el=>{
-        if(editor.editing||!el.closest('.cell.button'))el.disabled=true
+        if(editor.editing||!el.closest('.cell.button')&&!(draft.filterRows&&el.closest('form')))el.disabled=true
       })
     }
     preview()
-    function select(next){
-      if(!dirty()||confirm('Discard unsaved edits and switch cards?'))open(next)
+    function select(next,v){
+      if(!dirty()||confirm('Discard unsaved edits and switch cards?'))open(next,v)
       else draw()
     }
     get('#csProvider').onchange=ev=>select(cards.find(c=>c.provider===ev.target.value))
-    get('#csCard').onchange=ev=>select(cards.find(c=>c.id===ev.target.value))
+    get('#csLanguage').onchange=ev=>{locale=ev.target.value;preview()}
+    get('#csCard').onchange=ev=>{
+      const id=ev.target.value
+      const source=cards.find(c=>c.id===id||c.variants.some(v=>v.id===id))
+      select(source,source.variants.find(v=>v.id===id))
+    }
     node.oninput=({target:t})=>{
       if(!t.dataset.prop)return
       const [k,i,f]=t.dataset.prop.split('.')
       if(f)draft[k][i][f]=f==='visible'?t.checked:t.value
       else draft[k]=t.type==='checkbox'?t.checked:t.value
-      if(card.kind==='myTickets'&&k==='actions'&&f==='visible'&&draft.actions[i].key!=='view'){
-        draft.showDemo=draft.actions.some(a=>a.key!=='view'&&a.visible)
-        get('[data-prop="showDemo"]').checked=draft.showDemo
-      }
-      if(k==='showDemo'&&t.checked&&draft.actions.every(a=>a.key==='view'||!a.visible)){
-        draft.actions.forEach((a,index)=>{
-          if(!['resell','transfer'].includes(a.key))return
-          a.visible=true
-          get('[data-prop="actions.'+index+'.visible"]').checked=true
-        })
+      for(const section of card.sections){
+        if(!section.actions)continue
+        const group=draft.actions.filter(a=>section.actions.includes(a.key))
+        if(k==='actions'&&f==='visible'&&group.includes(draft.actions[i])){
+          draft[section.key]=group.some(a=>a.visible)
+          get('[data-prop="'+section.key+'"]').checked=draft[section.key]
+        }
+        if(k===section.key&&t.checked&&!group.some(a=>a.visible)){
+          for(const a of group){
+            a.visible=true
+            get('[data-prop="actions.'+draft.actions.indexOf(a)+'.visible"]').checked=true
+          }
+        }
       }
       preview()
     }
@@ -152,13 +176,24 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
         return
       }
       if(b.id==='csNew'){
-        const name=prompt('New card for '+card.provider+' · '+card.name+'. Your published version stays live until you publish this design.','Untitled card')
-        if(!name?.trim())return
-        if((dirty()||card.draft)&&!confirm('Start a new design here? Save a copy first if you want to reuse these edits.'))return
-        draft=structuredClone(card.defaults)
-        draft.title=name.trim().slice(0,160)
-        draft.blocks=card.locked?[{type:'native',span:2,align:'start'}]:[]
-        draw()
+        get('#csCreate').hidden=false
+        get('#csName').focus()
+        return
+      }
+      if(b.id==='csCancel'){get('#csCreate').hidden=true;return}
+      if(b.id==='csCreateSave'){
+        const source=cards.find(c=>c.id===get('#csSource').value)
+        const title=get('#csName').value.trim()
+        if(!title){get('#csCreateError').textContent='Enter a card name.';return}
+        if(dirty()&&!confirm('Discard unsaved edits and create a new card?'))return
+        node.inert=true
+        try{
+          const result=await api('card',{id:source.id,revision:source.revision,op:'create',title,template:source===scratch?undefined:get('#csTemplate')?.value})
+          Object.assign(source,result)
+          open(source,source.variants.at(-1))
+          toast('Card created')
+        }catch(err){get('#csCreateError').textContent=err.message}
+        finally{node.inert=false}
         return
       }
       if(b.id==='csPhone'||b.id==='csWide'){
@@ -176,15 +211,18 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
       if(!op)return
       if(['publish','save','copy'].includes(op)&&draft.blocks?.some(b=>b.type==='button'&&!card.targets.some(t=>t.id===b.target)))return toast('Choose an API action for each button.')
       if(op==='publish'&&!confirm('Publish “'+draft.title+'” for '+card.provider+' · '+card.name+'? New results will use this design.'))return
+      if(op==='deletevariant'&&!confirm('Delete this saved design? The published card will stay live.'))return
+      if(variant&&op==='discard'){if(confirm('Discard unsaved changes?'))open(card,variant);return}
       if(op==='remove'&&!confirm('Remove this saved copy? Your published version stays live.'))return
       if(['discard','restore','load'].includes(op)&&(dirty()||card.draft)&&!confirm('Replace your current draft and edits?'))return
       node.inert=true
       try{
-        const result=await api('card',{op,id:card.id,revision:card.revision,version:Number(b.dataset.version),copy:b.dataset.copy,design:draft})
+        const result=await api('card',{op,id:card.id,revision:card.revision,version:Number(b.dataset.version),copy:b.dataset.copy,variant:op==='remove'?undefined:variant?.id,design:draft})
         Object.assign(card,{draft:undefined},result)
+        variant=card.variants.find(v=>v.id===variant?.id)
         if(['copy','remove'].includes(op))draw()
-        else open(card)
-        toast({copy:'Copy saved',load:'Loaded as draft',remove:'Copy removed',save:'Draft saved',discard:'Edits discarded',restore:'Version loaded as draft',publish:'Card published · v'+card.published.version}[op])
+        else open(card,variant)
+        toast({deletevariant:'Design deleted',copy:'Copy saved',load:'Loaded as draft',remove:'Copy removed',save:'Draft saved',discard:'Edits discarded',restore:'Version loaded as draft',publish:'Card published · v'+card.published.version}[op])
       }catch(err){toast(err.message)}
       finally{node.inert=false}
     }

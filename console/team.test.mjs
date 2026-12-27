@@ -33,6 +33,12 @@ test('separate organizations, viewer, draft editor, owner review and session rev
   await b('login',{key:editor},'',401)
   assert.deepEqual(await a('state',{},e),{member:{id:'designer',role:'editor'}})
   for(const name of ['agent','rotate','audit','readiness','import','change','release','alerts'])await a(name,{},e,403)
+  const scratch=(await a('cards',{},e)).scratch
+  const fresh=await a('card',{id:scratch.id,op:'create',revision:0,title:'Provider heading'},e)
+  const first=fresh.variants[0]
+  const heading={type:'heading',key:'',text:'Welcome',span:2,align:'start'}
+  await a('card',{id:scratch.id,op:'save',variant:first.id,revision:fresh.revision,design:{...first.design,blocks:[heading]}},e)
+  await a('card',{id:scratch.id,op:'publish',variant:first.id,revision:2,design:first.design},o,400)
   const {id}=await a('import',{spec:{openapi:'3.1.0',paths:{'/books':{get:{}}}}},o)
   await a('propose',{id,service:'books',base:'https://api.example.org',confirm:true,ops:[
     {name:'browse',path:'/books',label:'Browse',root:'',columns:['title','author'],layout:'cards',color:'#09694d'}]},o)
@@ -47,6 +53,10 @@ test('separate organizations, viewer, draft editor, owner review and session rev
   const publish={...draft,revision:1,op:'publish'}
   await a('card',publish,e,403)
   assert.equal((await a('card',publish,o)).published.design.title,'My library')
+  const linked=await a('card',{id:card.id,op:'create',title:'Independent book card',template:first.id,revision:2},e)
+  assert.deepEqual(linked.variants[0].design.blocks,[heading])
+  assert.equal(linked.published.design.title,'My library')
+  assert.equal(linked.variants[0].design.fields.length,2)
   const agent=await a('agent',{name:'Library pilot',ids:['books.browse'],days:1},o)
   const response=await a.invoke(agent.key)
   assert.equal(response.status,200)

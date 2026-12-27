@@ -28,7 +28,7 @@
     "start": "npm run build && node examples/start.mjs",
     "plan": "node src/cli.ts plan",
     "test:console": "node --test console/test.mjs console/*.test.mjs",
-    "test:cards": "ANF_BROWSER_CHECK=1 node --test --test-name-pattern=\"Revel private ticket\" console/mcp.test.mjs",
+    "test:cards": "ANF_BROWSER_CHECK=1 node --test --test-name-pattern=\"Revel private ticket|Full console navigation\" console/mcp.test.mjs",
     "verify": "npm run check && npm run test:console && npm run community:check && npm run test:chatgpt && npm run test:channel && npm run demo:protocols && npm run validate:rc && node scripts/test-package.mjs"
   },
   "dependencies": {
