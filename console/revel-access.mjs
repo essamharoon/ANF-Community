@@ -67,7 +67,7 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified',owner
     const headers={Authorization:'Bearer '+grant.token}
     if(d.key==='tickets'&&onTickets)headers['X-ANF-Ticket-View']='1'
     const data=await send(new URL(api+d.path),{method:'GET',headers,
-      active:live,onDenied:()=>{grant.token=null}})
+      active:live,onDenied:()=>{grant.token=null;grant.invalidate?.()}})
     check(live()&&Array.isArray(data.results))
     const rows=data.results.map(r=>d.key==='invoices'?
       {name:r.seller_name,status:r.status,total:r.total_gross,currency:r.currency,open:d.open}:
@@ -96,7 +96,7 @@ export function revelClient(origin,client_id,send=sendJSON,mode='verified',owner
     check(['quote','confirm'].includes(operation)&&live()&&await approved(live,['tickets'],true)&&live())
     const headers={Authorization:'Bearer '+fan.token}
     const url=new URL(api+'/api/anf/reservations/'+operation)
-    const options={headers,active:live,onDenied:()=>{fan.token=null}}
+    const options={headers,active:live,onDenied:()=>{fan.token=null;fan.invalidate?.()}}
     if(operation==='quote'){
       url.search=new URLSearchParams(input)
       return send(url,{...options,method:'GET'})

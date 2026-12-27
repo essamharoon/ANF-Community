@@ -90,6 +90,7 @@ test('incident delivery retries, deduplicates, recovers and conceals webhook',as
   await service.tick(data)
   await service.tick({...data,traffic:{errors:0}})
   await handlers.alerttest()
+  assert.equal(service.status().tested,true)
   await assert.rejects(handlers.alerttest())
   assert.deepEqual(received,['OPEN','OPEN','RECOVERED','TEST'])
   assert.ok(!JSON.stringify(service.status()).includes('private-token'))
@@ -97,4 +98,5 @@ test('incident delivery retries, deduplicates, recovers and conceals webhook',as
   handlers.alerts({events:[],thresholds:service.status().config.thresholds})
   await service.tick(data)
   assert.equal(received.length,4)
+  assert.equal(service.status().tested,false)
 })

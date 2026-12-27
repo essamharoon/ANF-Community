@@ -1,6 +1,6 @@
 import {mount,css,markup} from './public/card-renderer.js'
 // One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
-export const uri='ui://anf/journeys-v10.html'
+export const uri='ui://anf/journeys-v11.html'
 export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
   _meta:{'openai/widgetCSP':{connect_domains:[],resource_domains:['https://revel-api.eh4.me']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:['https://revel-api.eh4.me']}}}}
 export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}

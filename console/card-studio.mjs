@@ -78,7 +78,7 @@ export function cardStudio({current,read,save,tx,log,action}){
       library:library.map(({id,design})=>({id,title:design.title}))}
   }
   action('cards',()=>({cards:catalog().map(summary)}))
-  action('card',({id,revision,op,design,version,copy})=>tx(()=>{
+  action('card',({id,revision,op,design,version,copy},res)=>tx(()=>{
     const spec=catalog().find(c=>c.id===id)
     check(spec,'Card mapping changed. Reload Card Studio.')
     const state=record(spec)
@@ -104,7 +104,7 @@ export function cardStudio({current,read,save,tx,log,action}){
     if(op==='publish'||op==='discard')delete state.draft
     state.revision++
     save(key(id),state)
-    log('Owner','Card '+op+' · '+spec.name,'success',id)
+    log(res?.locals?.member?'Team '+res.locals.member.id:'Owner','Card '+op+' · '+spec.name,'success',id)
     return summary(spec)
   }))
   return (route,tools=new Map())=>{

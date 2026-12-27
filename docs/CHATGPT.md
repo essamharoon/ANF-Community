@@ -100,7 +100,7 @@ The workspace owner edits cards for connected providers.
 - **Save draft** stores a workspace-only edit. **Publish** makes the current
   design available to new MCP results. Existing chat messages retain the
   previous result. Refresh cached tool definitions once when upgrading from
-  the previous widget to `journeys-v10`.
+  the previous widget to `journeys-v11`.
 - **Version history → Load as draft** restores a design for review. Publish it
   to roll back. The console retains the latest 20 published versions per card.
 

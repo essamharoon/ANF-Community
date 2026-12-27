@@ -1,4 +1,5 @@
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes,timingSafeEqual} from 'node:crypto'
+import {cardTeam} from './team.mjs'
 import {isIP} from 'node:net'
 
 const sha=s=>createHash('sha256').update(s).digest('hex')
@@ -63,11 +64,12 @@ export function traffic(proxy,scale=1){
     next()
   }
 }
-export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner}){
+export function security({teamSetting,onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner}){
   if(!db.prepare("PRAGMA table_info(sessions)").all().some(c=>c.name==='seen')){
     db.exec('ALTER TABLE sessions ADD COLUMN seen INTEGER NOT NULL DEFAULT 0')
     db.prepare('UPDATE sessions SET seen=expires-?').run(lifetime)
   }
+  const team=cardTeam(teamSetting,log)
   const pending=new Map()
   const valid=key=>typeof key==='string'&&key.length<256&&equal(sha(key.trim()),read('owner',owner))
   const factor=()=>read('factor')
@@ -99,7 +101,7 @@ export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,prote
     db.exec('DELETE FROM sessions WHERE id NOT IN (SELECT id FROM sessions ORDER BY rowid DESC LIMIT 8)')
     res.set('Set-Cookie','__Host-anf='+sid+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800')
   }
-  const refresh=res=>{db.exec('DELETE FROM sessions');pending.clear();open(res)}
+  const refresh=res=>{db.exec('DELETE FROM sessions');team.clear();pending.clear();open(res)}
   const active=id=>!!db.prepare('SELECT 1 FROM sessions WHERE id=? AND expires>? AND seen>?').get(id,Date.now(),Date.now()-idle)
   const guard=(req,res,next)=>{
     if(req.method!=='POST'||req.headersDistinct.origin?.length!==1||req.headersDistinct['content-type']?.length!==1||
@@ -107,13 +109,15 @@ export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,prote
     if(req.path==='/login')return next()
     if((req.headers.cookie||'').split(';').filter(pair=>pair.trim().startsWith('__Host-anf=')).length!==1)return res.status(401).json({error:'Sign in to continue'})
     const id=sha((req.headers.cookie||'').match(/(?:^|;\s*)__Host-anf=([\w-]{43})(?:;|$)/)?.[1]||'')
-    if(!active(id))return res.status(401).json({error:'Sign in to continue'})
+    res.locals.member=team.session(id)
+    if(!res.locals.member&&!active(id))return res.status(401).json({error:'Sign in to continue'})
     res.locals.sid=id
     next()
   }
   const authenticate=(req,res,next)=>{
     if(!req.body||Array.isArray(req.body)||typeof req.body!=='object')return res.status(400).json({error:'Invalid request'})
     if(req.path==='/login'){
+      if(team.login(req.body.key,res))return res.json({ok:true})
       const accepted=tx(()=>{
         if(!verify(req.body)){log('Anonymous','Console login','denied');return false}
         onOwnerLogin?.()
@@ -122,6 +126,7 @@ export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,prote
       if(!accepted)return res.status(401).json({error:'Check the access key and, if enabled, a fresh authenticator or recovery code.'})
       return res.json({ok:true})
     }
+    if(res.locals.member)return team.authorize(req,res,next)
     if(!active(res.locals.sid))return res.status(401).json({error:'Sign in to continue'})
     db.prepare('UPDATE sessions SET seen=? WHERE id=?').run(Date.now(),res.locals.sid)
     next()
@@ -136,6 +141,7 @@ export function security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,prote
     action('endothers',(_,res)=>tx(()=>{
       pending.clear()
       db.prepare('DELETE FROM sessions WHERE id<>?').run(res.locals.sid)
+      team.clear()
       log('Owner','Closed other sessions')
     }))
     action('rotate',(body,res)=>tx(()=>{

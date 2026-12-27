@@ -171,3 +171,16 @@ These do not belong in a normal Coolify deployment.
 | `GITHUB_SHA` | GitHub Actions commit ID used in the release report and release target. Local report fallback is `local`. |
 | `GITHUB_REPOSITORY` | GitHub Actions owner and repository name for release publication. |
 | `GH_TOKEN` | **Secret.** GitHub Actions job token used by the GitHub CLI release step. |
+
+## Deployment and team controls
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| ANF_ENVIRONMENT | test | Labels readiness exports. Only the exact value production marks a production candidate. Keep evaluation deployments on test. |
+| ANF_CARD_TEAM | empty | Per-organization card viewer and draft editor digests. See [provider pilot](PROVIDER-PILOT.md). |
+| ANF_SESSION_KEY | empty | Optional 32 random bytes as 64 lowercase hex characters. Store separately per deployment. See [OAuth continuity](MCP.md#optional-session-continuity). |
+| ANF_READ_CAPACITY | 1 | Read and aggregate rate multiplier, 1 to 10. Benchmark before raising. |
+| ANF_BACKUP_S3_* | disabled | Private S3 copy settings. See [recovery](OPERATIONS.md#offsite-recovery). |
+| ANF_ALERT_* | console only | Alert destination and thresholds. See [routing](OPERATIONS.md#incident-routing). |
+
+Keep session, recovery and storage secrets separate. Never send them through a support conversation or build argument.

@@ -89,7 +89,7 @@ Five minutes is a local setup target. The example uses synthetic data and a simu
 
 ## Explore ANF Community
 
-[Try ChatGPT + UI](docs/CHATGPT.md) · [Install with screenshots](docs/INSTALL.md) · [Install with a coding agent](docs/AI-INSTALL.md) · [Explore the ten modules](docs/COMMUNITY-MODULES.md) · [Operations](docs/OPERATIONS.md)
+[Try ChatGPT + UI](docs/CHATGPT.md) · [Install with screenshots](docs/INSTALL.md) · [Install with a coding agent](docs/AI-INSTALL.md) · [Explore the ten modules](docs/COMMUNITY-MODULES.md) · [Operations](docs/OPERATIONS.md) · [Provider pilot](docs/PROVIDER-PILOT.md) · [Release review](docs/PRODUCTION.md#release-review-procedure)
 
 ![ANF Community console with discovery, identity, access control, negotiation, memory, transactions, payments, audit and reputation](docs/images/install/11-modules.png)
 

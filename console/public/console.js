@@ -383,7 +383,7 @@ async function showReadiness(node,force=false){
  const {traffic:r,unresolved:u,backup:b}=data
  const status=(key,name,detail,href='',label='Review')=>`<div class="item">${info(name,detail)}${u.includes(key)&&href?link(href,label,'','link'):''}${u.includes(key)?badge('Action needed','amber'):badge('Passed','good')}</div>`
  const metric=(n,label)=>`<div class="panel pad"><small>${esc(label)}</small><h2>${Number(n).toLocaleString()}</h2></div>`
- node.innerHTML=`<section class="panel pad apart"><div><h2>Operational checks</h2>
+ node.innerHTML=`<section class="panel pad apart"><div><h2>Operational checks · ${data.launch.environment==='production'?'Production':'Test environment'}</h2>
  <p>${u.length?u.length+(u.length===1?' check needs attention.':' checks need attention.'):'Automated checks passed.'} Production approval also requires independent review.</p></div>
  <div class="row">${data.ready?badge('Service ready','good'):badge('Service degraded','red')}${badge(u.length?'Launch blocked':'External review required',u.length?'amber':'')}<button id="exportLaunch">Export report</button></div></section>
  <div class="metrics">${metric(r.total,'Requests')+metric(r.denied,'Access denied')+metric(r.limited,'Rate limited')+metric(r.errors,'Server errors')}</div>
@@ -401,6 +401,8 @@ async function showReadiness(node,force=false){
  ${status(data.checked?'audit':'unchecked','Audit chain',data.checked?'Last verified '+when(data.checked)+' AST':'Run Verify integrity to validate the signed history.','security')}
  ${status('backup','Local encrypted snapshot',b?'Created '+when(b.at)+' AST · verified '+when(b.verified)+' AST':data.configured?'Verification pending or failed. External writes are paused.':'Automatic backup is disabled on this instance.','settings')}
  ${b?`<details class="pad"><summary>Snapshot checksum · SHA-256</summary><code>${esc(b.sha256)}</code></details>`:''}
+ ${status('offsite','Offsite recovery copy',u.includes('offsite')?'Verify a private copy of the current local snapshot.':'Current encrypted snapshot verified remotely.','settings')}
+ ${status('alerts','Incident delivery',u.includes('alerts')?'Configure and test an external webhook.':'Webhook accepted a test in the last 30 days. Confirm receipt with the responder.','settings')}
  ${status('reconcile','External submissions',data.uncertain+' uncertain · '+data.pending+' in progress','transactions','Reconcile')}
  ${status('errors','Server errors',r.errors+' responses with a 5xx status in this window.','security')}</div>
  <section class="panel pad stack"><h2>Before going live</h2><p>Local checks cannot verify these controls.</p><ul>${data.launch.externalReview.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><p>Build · ${esc(data.launch.revision||'Revision unavailable')}</p></section>`
@@ -481,6 +483,12 @@ async function render(){
  const data=await api('state')
  if(v!==epoch)return
  state=data
+ if(data.member){
+   const {role,id}=data.member
+   root.innerHTML=`<main style="margin:0;width:100%"><header class="apart"><b>Card Studio · ${esc(id)} · ${esc(role)}</b><button data-action="logout">Sign out</button></header>
+     <section class="page stack"><small>${role==='editor'?'You can save drafts. The owner reviews and publishes changes.':'Preview only. Changes will not be saved.'}</small><div id="cardStudio"></div></section></main>`
+   return mountCards($('#cardStudio'),{api,esc,toast,role})
+ }
  const labels={overview:'Workspace',applications:'Integrations',agents:'Access',playground:'Tools'}
  root.innerHTML=`<aside>${brand}<nav>${Object.entries(tabs).map(([k,name])=>`${labels[k]?`<div class="over">${labels[k]}</div>`:''}<a href="#${k}" class="${(page===k||(k==='modules'&&sections.includes(page)))?'active':''}">${icon(k)}${name}${k==='approvals'&&pending().length?`<b>${pending().length}</b>`:''}</a>`).join('')}</nav>
  <div class="foot"><a href="#settings"><small>ANF v${esc(state.release.current)}${state.release.updates.newer?' · Update available':''}</small></a><div class="row"><div class="av">A</div><div>Workspace<small>Owner</small></div><button class="plain" aria-label="Sign out" title="Sign out" data-action="logout">${icon('logout')}</button></div></div></aside>

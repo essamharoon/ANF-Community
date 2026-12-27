@@ -6,12 +6,13 @@ import {presentation,html} from './chat-ui.mjs'
 import {runInNewContext} from 'node:vm'
 
 const selection={event:'M01',tier:'General',quantity:'2',currency:'SAR'}
-function setup(patch={}){
+function setup(patch={},confirmProvider){
   const claims=new Map(),events=[],requests=[]
   const provider=async(fan,action,input)=>{
     requests.push(action)
     if(action==='quote')return {...input,quantity:2,quote:'random_example_provider_quote',start:'2027-01-01T00:00:00Z',
       totalMinor:0,expires:Date.now()+30000,payment:'free',...patch}
+    if(confirmProvider)return confirmProvider(input)
     return {quote:input.quote,totalMinor:0,quantity:2,reference:'ABC',status:'confirmed'}
   }
   const run=reservationEngine({claims:{
@@ -268,4 +269,16 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
   agent.permissions=JSON.stringify(ids.slice(0,1))
   assert.ok((await call(actions.quote,selection)).isError)
   assert.deepEqual(requests,['quote','confirm'])
+})
+
+test('lost response and mismatched receipts cannot turn into a second dispatch or a receipt',async()=>{
+  for(const reply of [()=>{throw Error('Lost after dispatch')},input=>({quote:input.quote,status:'confirmed',totalMinor:1,quantity:2,reference:'wrong'}),
+    input=>({quote:input.quote,status:'confirmed',totalMinor:0,quantity:1,reference:'wrong'}),
+    ()=>({quote:'different',status:'confirmed',totalMinor:0,quantity:2,reference:'wrong'})]){
+    const {quote,confirm,requests}=setup({},reply)
+    const proof=(await quote())._meta['anf/confirmation']
+    assert.equal((await confirm(proof)).isError,true)
+    assert.equal((await confirm(proof)).isError,true)
+    assert.deepEqual(requests,['quote','confirm'])
+  }
 })

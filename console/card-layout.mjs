@@ -41,6 +41,11 @@ export function layout(spec,blocks,label){
     check(b&&[1,2].includes(b.span)&&['start','center','end'].includes(b.align),'Invalid block layout.')
     const {type,span,align}=b
     const base={type,span,align}
+    if(b.when){
+      check(type!=='native'&&spec.bindings.includes(b.when)&&['present','empty','equals'].includes(b.match),'Invalid visibility condition.')
+      Object.assign(base,{when:b.when,match:b.match})
+      if(b.match==='equals')base.expected=label(b.expected)
+    }
     if(['native','divider','space'].includes(type))return {...base,span:2}
     if(type==='image'){
       check(spec.artwork,'Choose an approved image source.')

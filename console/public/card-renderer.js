@@ -224,6 +224,11 @@ export function mount(root=document,preview){
     const grid=add(card,'div','','blocks')
     if(preview&&config===preview.edit)grid.dataset.editor='yes'
     for(const [index,b] of config.blocks.entries()){
+      if(b.type!=='native'&&b.when&&(!preview||preview.interactive)){
+        const value=Object.hasOwn(row,b.when)?row[b.when]:null
+        const present=value!=null&&String(value).trim()!==''
+        if(!(b.match==='empty'?!present:b.match==='present'?present:present&&String(value)===b.expected))continue
+      }
       const cell=add(grid,'div','','cell '+b.type)
       cell.dataset.index=index
       cell.style.gridColumn='span '+b.span

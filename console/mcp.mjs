@@ -68,9 +68,8 @@ export function fanPermissions(record,flows){
   return {...record,permissions:JSON.stringify(permissions)}
 }
 
-// This server is a single-resource issuer. All grants are local to one console
-// process. Restarts drop sessions. No raw agent key is retained or forwarded.
-export function mountMcp(app,{publishedCards=()=>({}),bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
+// One issuer and one writer per console. Persistence requires an independent vault key.
+export function mountMcp(app,{grants,publishedCards=()=>({}),bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
   const scopes=reserve?[scope,'anf.book']:[scope]
   const full=scopes.join(' ')
   // This tool requests fresh consent. It cannot mint a token, quote or book.
@@ -88,6 +87,22 @@ export function mountMcp(app,{publishedCards=()=>({}),bookingAgent,reserve,revel
   const trusted=allowedCallbacks(callbackURLs)
   const resource=origin+'/mcp',metadata='/.well-known/oauth-protected-resource/mcp'
   const linking=new Map(),pending=new Map(),codes=new Map(),sessions=new Map(),refresh=new Map()
+  function attach(id,grant){
+    if(!grant.fan||!grants)return
+    grant.fan.invalidate=()=>{
+      grants.remove(id)
+      refresh.delete(id)
+      sessions.delete(grant.access)
+    }
+  }
+  for(const [id,stored] of grants?.load()||[]){
+    const {profile,accessExpires,...grant}=stored
+    if(profile)grant.digest=fanProfile
+    if(!agent(grant.digest)||grant.fan&&!revel?.active(grant.fan)){grants.remove(id);continue}
+    attach(id,grant)
+    refresh.set(id,grant)
+    if(accessExpires>Date.now())sessions.set(grant.access,{client:grant.client,digest:grant.digest,ids:grant.ids,fan:grant.fan,expires:accessExpires})
+  }
   function read(map,key){
     const item=map.get(hash(key))
     if(item?.expires>Date.now())return item
@@ -251,6 +266,7 @@ export function mountMcp(app,{publishedCards=()=>({}),bookingAgent,reserve,revel
     }else if(b.grant_type==='refresh_token'&&typeof b.refresh_token==='string'){
       grant=read(refresh,b.refresh_token)
       if(!grant||grant.client!==b.client_id)return invalid(res,'invalid_grant')
+      grants?.remove(hash(b.refresh_token))
       refresh.delete(hash(b.refresh_token))
       sessions.delete(grant.access)
     }else return invalid(res,'invalid_grant')
@@ -262,6 +278,16 @@ export function mountMcp(app,{publishedCards=()=>({}),bookingAgent,reserve,revel
     if(!access_token)return res.sendStatus(503)
     const refresh_token=put(refresh,{client:grant.client,digest,ids,fan,expires:a.expires,access:hash(access_token)})
     if(!refresh_token){sessions.delete(hash(access_token));return res.sendStatus(503)}
+    if(grants){
+      const id=hash(refresh_token),record=refresh.get(id)
+      try{
+        grants.save(id,{...record,profile:digest===fanProfile,accessExpires:expires})
+        attach(id,record)
+      }catch{
+        refresh.delete(id);sessions.delete(record.access)
+        return res.sendStatus(503)
+      }
+    }
     res.json({access_token,token_type:'Bearer',expires_in:Math.floor((expires-Date.now())/1000),refresh_token,scope:fan?.booking?full:scope})
   })
   app.all('/mcp',(req,res,next)=>{

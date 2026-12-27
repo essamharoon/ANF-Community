@@ -104,3 +104,9 @@ ANF_READ_CAPACITY=10 node scripts/traffic-drill.mjs 100 250 60
 ```
 
 One local run at default limits served 3,000 steady requests (p95 47 ms) and 500 mixed burst requests. The final read burst had 382 successes and 118 rate limits. At multiplier 10 all 6,000 steady requests and both 1,250-request bursts succeeded (phase p95 44.5, 43.9 and 45.4 ms). Fixed minute boundaries affect results. ANF_READ_CAPACITY accepts integers 1–10 and scales the aggregate non-health HTTP ceiling and tenant and agent read quotas. Per-IP, login, per-user and write quotas remain unchanged. Keep the default of 1 until the ingress, database and real upstream limits are measured. These runs exclude external network latency, payment and live provider traffic.
+
+## Independent outage monitor
+
+Run `node scripts/watch-ready.mjs https://console.example.org` under supervision on another host with a dedicated ANF_ALERT_WEBHOOK_URL and ANF_ALERT_FORMAT. It probes readiness and local snapshot verification about every minute. Two consecutive failures trigger OPEN. The next successful probe after notification triggers RECOVERED. Notifications retry on the next poll. Monitor state is in memory. Monitor its own uptime separately. No external monitor is provisioned automatically.
+
+The readiness report now requires a current remotely verified copy matching the local checksum and a successful test on the configured channel within 30 days. Keep runtime, audit, local and remote backup, uncertain submission and server error notifications enabled. Delivery failure invalidates the test. A response from a webhook does not establish that a human received the page. Verify receipt and recovery independently.

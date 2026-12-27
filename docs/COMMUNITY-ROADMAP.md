@@ -6,7 +6,7 @@
 
 ## What we can demonstrate
 
-The public directory already supports reviewed provider records, REST search and MCP search. The SDK has a session-bound A2A example. The new console adapter exposes only public directory searches over A2A 1.0. It is off by default. On 26 December the live anf2 host served the ANF discovery document but returned HTTP 404 for the A2A card. No public agent listing has been submitted.
+The public directory already supports reviewed provider records, REST search and MCP search. The SDK has a session-bound A2A example. The new console adapter exposes only public directory searches over A2A 1.0. It is off by default. On 26 December the live anf2 host served the ANF discovery document but returned HTTP 404 for the A2A card. The A2A directory is now available on the test host. External listing review is on hold until a separate production decision.
 
 The first phone test gave ChatGPT the provider URL. It prepared one ticket after the user asked for two, then required browser takeover after chat confirmation. This establishes neither independent discovery nor completed booking. Treat a quantity change as a new offer requiring explicit approval.
 

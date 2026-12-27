@@ -5,6 +5,7 @@ import {cardStudio} from './card-studio.mjs'
 import {reservationEngine} from './booking.mjs'
 import {revelClient} from './revel-access.mjs'
 import {installAssistant} from './assistant.mjs'
+import {grantStore} from './grants.mjs'
 import {mountMcp,fanProfile,fanPermissions} from './mcp.mjs'
 import {discover} from './discover.mjs'
 import {publisher,syncMode} from '../scripts/gateway/sync.mjs'
@@ -64,7 +65,7 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
   const theme=()=>read('theme',!revelEnabled?{headline:'Collection',color:'#09694d',cta:'View details'}:{headline:'AFC Asian Cup Saudi Arabia 2027',color:'#6331b7',cta:'View match'})
   const revel=revelEnabled?catalog(transport):null,playKey=secret()
   const recovery=resilience({db,ops,read,save,chain,log})
-  const auth=security({onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner})
+  const auth=security({teamSetting:opsEnv.ANF_CARD_TEAM,onOwnerLogin,db,read,save,log,tx,owner,ok,origin,protectedOwner})
   const gate=()=>{
     if(protectedOwner)ok(auth.status().mfa,'Set up MFA in Settings before managing access or connecting external workflows.')
   }
@@ -201,6 +202,7 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
       const space=statfsSync(dir)
       if(space.bavail*space.bsize<64*1024*1024)throw Error('Low disk')
       db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now())
+      grants?.clean()
       flow.clean();access.clean()
       healthy=true
       if(!lastCheck||Date.now()-lastCheck>=150000)await probe()
@@ -216,7 +218,7 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
     const uncertain=db.prepare("SELECT count(*) n FROM operations WHERE status='uncertain'").get().n
     const pending=db.prepare("SELECT count(*) n FROM operations WHERE status='dispatching'").get().n
     const destinationsBlocked=[...live.apps,...live.flows.filter(f=>f.draft!=='sandbox')].filter(a=>!destinations.allows(a.base)).length
-    const launch=launchReport({traffic,health,session,protectedOwner,ready:ready(),restricted:destinations.restricted,
+    const launch=launchReport({origin,environment:opsEnv.ANF_ENVIRONMENT,remote:remote.status(),notifications:alerts.status(),traffic,health,session,protectedOwner,ready:ready(),restricted:destinations.restricted,
       blocked:destinationsBlocked,uncertain,pending,issuer:!!read('issuer'),delegationRequired,https:site.protocol==='https:',
       demo:revelEnabled&&directoryDemo,revision:updateEnv?.SOURCE_COMMIT||process.env.REVISION})
     return {offsite:remote.status(),traffic,...health,uncertain,pending,unresolved:launch.blockers,launch,protectedOwner,ready:ready(),
@@ -235,7 +237,8 @@ export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process
   const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
-  const testMcp=mountMcp(app,{publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>healthy&&!shutting&&recovery.ready()&&(!sync||sync.healthy())})
+  const grants=grantStore(db,opsEnv.ANF_SESSION_KEY,[origin,chain.fingerprint,bookingAgent,revelClientId,revelMode,process.env.ANF_MCP_REDIRECT_URIS])
+  const testMcp=mountMcp(app,{grants,publishedCards:(route,tools)=>publishedCards(route,tools),bookingAgent,reserve,revel:fans,origin,agent,proofs,suggest:flow.suggest,current:()=>live,allows:base=>destinations.allows(base),healthy:()=>healthy&&!shutting&&recovery.ready()&&(!sync||sync.healthy())})
   app.get('/health/ready',(_,res)=>{
     const ok=ready()
     res.status(ok?200:503).json({ok,...(sync?{service:'console',version:releaseStatus().current,commit:updateEnv?.SOURCE_COMMIT}:{}),backupVerified:(currentBackup()?.at??0)>Date.now()-26*3600000})
