@@ -111,8 +111,8 @@ test('event cards request only their controls and keep the provider name intact'
   const v=await t.localize({locale:'ar',designs:{search:{title,actions:[{label:'Compare tickets'}]}}},'Example')
   assert.ok(calls.every(c=>c.q.length<=24))
   assert.ok(calls.flatMap(c=>c.q).every(s=>!s.includes('Example')&&!s.includes('Confirm free reservation')))
-  assert.equal(v.packs.ar[title],'ar Search for events by name · Example')
-  assert.equal(v.packs.ar['Compare tickets'],'ar Compare ticket prices')
+  assert.equal(v.packs.ar[title],'البحث عن الفعاليات بالاسم · Example')
+  assert.equal(v.packs.ar['Compare tickets'],'مقارنة أسعار التذاكر')
 })
 
 test('quantities never enter translation, even when the provider drops placeholders',async()=>{
@@ -121,6 +121,20 @@ test('quantities never enter translation, even when the provider drops placehold
   const v=await t.localize({locale:'es',designs:{tickets:{title:'Tickets'}}})
   assert.ok(!calls.flatMap(c=>c.q).some(s=>s.includes('{n}')))
   assert.equal(v.packs.es['{n} ticket'],'es Number of tickets · {n}')
-  assert.equal(v.packs.es['Limit · {n} tickets per person'],'es Maximum tickets per person · {n}')
-  assert.equal(v.packs.es['Connect for free reservations'],'es Sign in to book free tickets')
+  assert.equal(v.packs.es['Limit · {n} tickets per person'],'Máximo de entradas por persona · {n}')
+  assert.equal(v.packs.es['Connect for free reservations'],'Inicia sesión para reservar entradas gratuitas')
+})
+
+test('shared booking terminology avoids ambiguous machine translations across providers',async()=>{
+  const calls=[],t=cardTranslator(endpoint,mock(calls))
+  for(const brand of ['Example','City']){
+    const title='Search '+brand+' events by name'
+    const view=await t.localize({locale:'ar-SA',designs:{tickets:{title,actions:[{label:'Custom text'}]}}},brand)
+    const pack=view.packs['ar-SA']
+    assert.equal(pack[title],'البحث عن الفعاليات بالاسم · '+brand)
+    assert.equal(pack['Connect for free reservations'],'سجّل الدخول لحجز تذاكر مجانية')
+    assert.equal(pack['{n} tickets'],'عدد التذاكر · {n}')
+    assert.equal(pack['Custom text'],'ar Custom text')
+  }
+  assert.ok(!calls.flatMap(c=>c.q).includes('Sign in to book free tickets'))
 })
