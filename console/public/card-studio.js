@@ -1,3 +1,4 @@
+import {blockEditor,editorCSS} from './block-editor.js'
 import {mount,css,markup} from './card-renderer.js'
 
 // Preview with public fixture art and fictional values. No MCP host, account
@@ -63,39 +64,54 @@ export async function mountCards(node,{api,esc:e,toast}){
     node.innerHTML=`<div class="panel pad cs-select">
       <label>Service provider<select id="csProvider">${providers.map(p=>opt(p,p,p===card.provider)).join('')}</select></label>
       <label>Card · ${list.length}<select id="csCard">${list.map(c=>opt(c.id,c.name+(c.draft?' · Draft':''),c===card)).join('')}</select></label>
-      <div class="row"><button data-op="save">Save draft</button><button class="primary" data-op="publish">Publish</button></div>
+      <div class="row"><button id="csNew">＋ New card</button><button data-op="save">Save draft</button><button class="primary" data-op="publish">Publish</button></div>
     </div>
     <div class="cs-grid">
       <section class="panel pad stack">
         <div class="apart"><h2>${e(card.name)}</h2><span class="cs-live">Live · v${card.published.version}</span></div>
         <small id="csStatus" role="status"></small>
         <label>Heading${input('title',draft.title,'Heading')}</label>
+        <div id="csBlocks" class="stack tight"></div>
+        <details><summary>Appearance</summary>
         <div class="cs-style"><label>Accent<input type="color" data-prop="color" value="${e(draft.color)}"></label>
         <label>Spacing<select data-prop="spacing">${['compact','standard','airy'].map(s=>opt(s,s[0].toUpperCase()+s.slice(1),draft.spacing===s)).join('')}</select></label></div>
+        </details>
+        <details><summary>Service settings</summary>
         ${draft.fields.length?`<div><h3>Data fields</h3>${rows('fields')}</div>`:''}
         ${draft.actions.length?`<div><h3>Actions</h3>${rows('actions')}</div>`:''}
         <small>Only approved fields and actions are available. Access rules and required confirmation steps stay in place.</small>
+        </details>
+        <details><summary>Saved cards · ${card.library.length}</summary>
+          <small>Keep reusable copies for this source. One design is live at a time.</small>
+          <button data-op="copy">Save a copy</button>
+          ${card.library.map(c=>`<div class="apart"><strong>${e(c.title)}</strong><div class="row"><button data-op="load" data-copy="${c.id}">Load</button><button data-op="remove" data-copy="${c.id}">Remove</button></div></div>`).join('')}
+        </details>
         <details><summary>Version history</summary><div class="stack tight">
-        ${card.versions.map(v=>`<div class="apart"><small>v${v.version} · ${v.at?new Date(v.at).toLocaleString():'Original'}</small><button data-op="restore" data-version="${v.version}">Load as draft</button></div>`).join('')}
+        ${card.versions.map(v=>`<div class="apart"><small>v${v.version} · ${e(v.title)} · ${v.at?new Date(v.at).toLocaleString():'Original'}</small><button data-op="restore" data-version="${v.version}">Load as draft</button></div>`).join('')}
         </div></details>
         <small>Source · <code>${e(card.route)}</code></small>
         <button data-op="discard">Discard edits</button>
       </section>
       <section class="cs-stage panel">
-        <div class="apart"><h3>Live preview</h3><div class="row"><button id="csPhone" aria-pressed="${phone}">Phone</button><button id="csWide" aria-pressed="${!phone}">Wide</button></div></div>
+        <div class="apart"><h3>Canvas</h3><div class="row"><button id="csMode">Preview</button><button id="csPhone" aria-pressed="${phone}">Phone</button><button id="csWide" aria-pressed="${!phone}">Wide</button></div></div>
         <small>Sample data · No live actions</small>
         <div id="csCanvas"></div>
       </section>
     </div>`
     const canvas=get('#csCanvas'),shadow=canvas.attachShadow({mode:'open'})
+    const editor=blockEditor({el:get('#csBlocks'),canvas,shadow,spec:card,draft,preview,esc:e,toast})
     function preview(){
       get('#csStatus').textContent=dirty()?'Unsaved changes':card.draft?'Saved draft · Only visible in the console':'Viewing published version'
       get('[data-op=discard]').disabled=!dirty()&&!card.draft
       canvas.classList.toggle('cs-phone',phone)
       const designs=Object.fromEntries(cards.filter(c=>c.route===card.route).map(c=>[c.kind,c===card?draft:c.published.design]))
-      shadow.innerHTML='<style>'+css.replace('body{',':host{').replace('@media(max-width:420px)','@container (max-width:420px)')+':host{color-scheme:light;container-type:inline-size}header{overflow-wrap:anywhere}</style>'+markup
-      mount(shadow,sample(card,designs))
-      shadow.querySelectorAll('button,input').forEach(el=>{el.disabled=true})
+      shadow.innerHTML='<style>'+css.replace('body{',':host{').replace('@media(max-width:420px)','@container (max-width:420px)')+':host{color-scheme:light;container-type:inline-size}header{overflow-wrap:anywhere}'+editorCSS+'</style>'+markup
+      get('#csMode').textContent=editor.editing?'Preview':'Edit'
+      mount(shadow,{...sample(card,designs),edit:draft,targets:card.targets,interactive:!editor.editing})
+      editor.decorate()
+      shadow.querySelectorAll('button,input').forEach(el=>{
+        if(editor.editing||!el.closest('.cell.button'))el.disabled=true
+      })
     }
     preview()
     function select(next){
@@ -114,6 +130,20 @@ export async function mountCards(node,{api,esc:e,toast}){
     node.onclick=async({target})=>{
       const b=target.closest('button')
       if(!b)return
+      if(b.id==='csMode'){
+        editor.toggle()
+        return
+      }
+      if(b.id==='csNew'){
+        const name=prompt('New card for '+card.provider+' · '+card.name+'. Your published version stays live until you publish this design.','Untitled card')
+        if(!name?.trim())return
+        if((dirty()||card.draft)&&!confirm('Start a new design here? Save a copy first if you want to reuse these edits.'))return
+        draft=structuredClone(card.defaults)
+        draft.title=name.trim().slice(0,160)
+        draft.blocks=card.locked?[{type:'native',span:2,align:'start'}]:[]
+        draw()
+        return
+      }
       if(b.id==='csPhone'||b.id==='csWide'){
         phone=b.id==='csPhone'
         get('#csPhone').setAttribute('aria-pressed',phone)
@@ -127,14 +157,17 @@ export async function mountCards(node,{api,esc:e,toast}){
       }
       const op=b.dataset.op
       if(!op)return
-      if(op==='publish'&&!confirm('Publish “'+card.name+'” for '+card.provider+'? New tool results will use this version.'))return
-      if(['discard','restore'].includes(op)&&(dirty()||card.draft)&&!confirm('Replace your current draft and edits?'))return
+      if(['publish','save','copy'].includes(op)&&draft.blocks?.some(b=>b.type==='button'&&!card.targets.some(t=>t.id===b.target)))return toast('Choose an API action for each button.')
+      if(op==='publish'&&!confirm('Publish “'+draft.title+'” for '+card.provider+' · '+card.name+'? New results will use this design.'))return
+      if(op==='remove'&&!confirm('Remove this saved copy? Your published version stays live.'))return
+      if(['discard','restore','load'].includes(op)&&(dirty()||card.draft)&&!confirm('Replace your current draft and edits?'))return
       node.inert=true
       try{
-        const result=await api('card',{op,id:card.id,revision:card.revision,version:Number(b.dataset.version),design:draft})
+        const result=await api('card',{op,id:card.id,revision:card.revision,version:Number(b.dataset.version),copy:b.dataset.copy,design:draft})
         Object.assign(card,{draft:undefined},result)
-        open(card)
-        toast({save:'Draft saved',discard:'Edits discarded',restore:'Version loaded as draft',publish:'Card published · v'+card.published.version}[op])
+        if(['copy','remove'].includes(op))draw()
+        else open(card)
+        toast({copy:'Copy saved',load:'Loaded as draft',remove:'Copy removed',save:'Draft saved',discard:'Edits discarded',restore:'Version loaded as draft',publish:'Card published · v'+card.published.version}[op])
       }catch(err){toast(err.message)}
       finally{node.inert=false}
     }

@@ -365,6 +365,30 @@ for(const [name,redirect_uri] of [
     assert.deepEqual(fresh._meta['anf/view'].designs.collection,design)
     assert.deepEqual(fresh.structuredContent,result.structuredContent)
     assert.equal((await admin('cards')).cards.filter(c=>c.published.version>1).length,1)
+    if(name==='ChatGPT'||name==='Workflows'){
+      const target=card.targets.find(t=>t.route===ids[name==='Workflows'?1:0])
+      const base={span:2,align:'start'}
+      const button={...base,type:'button',target:target.id,inputs:target.args.map(()=>name==='Workflows'?'':'title'),text:'Inspect',primary:true}
+      const blocks=[{...base,type:'heading',key:'title',text:''},button]
+      const hidden=card.targets.find(t=>t.route==='posts.browsePosts')
+      if(hidden)blocks.push({...button,target:hidden.id,inputs:[]})
+      const command={op:'publish',id:card.id,revision:1,design:{...design,blocks}}
+      for(const invalid of [{type:'script'},{key:'private',type:'field'},{...button,target:'unapproved'},{...button,inputs:['private']}]){
+        await post('/admin/card',{...command,design:{...design,blocks:[{...base,...invalid}]}},400,false,{cookie,origin})
+      }
+      const copy=await admin('card',{...command,op:'copy'})
+      assert.equal(copy.library.length,1)
+      assert.equal(copy.published.version,2)
+      const loaded=await admin('card',{id:card.id,op:'load',revision:copy.revision,copy:copy.library[0].id})
+      assert.deepEqual(loaded.draft.blocks,blocks)
+      await admin('card',{...command,revision:loaded.revision})
+      const built=await client.callTool({name:tools[0].name,arguments:input})
+      const served=built._meta['anf/view'].designs.collection.blocks
+      assert.equal(served.length,2)
+      assert.equal(served[1].call.tool,tools[name==='Workflows'?1:0].name)
+      assert.equal(served[1].call.proposal,name==='Workflows')
+      assert.deepEqual(built.structuredContent,result.structuredContent)
+    }
   }
   let pendingReview
   if(name==='Workflows'){
@@ -376,7 +400,7 @@ for(const [name,redirect_uri] of [
   await admin('revoke',{id:agent.id})
   if(pendingReview){
     await post('/admin/commitflow',{id:pendingReview.id,confirm:true,key},400,false,{cookie,origin})
-    assert.equal(calls.length,3)
+    assert.equal(calls.length,4)
   }
   assert.equal((await fetch(mcp,{headers})).status,401)
   await token({...refresh,refresh_token:next.refresh_token},400)

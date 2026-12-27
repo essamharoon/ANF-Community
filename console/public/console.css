@@ -290,3 +290,17 @@ dialog::backdrop{background:#0c211c70;backdrop-filter:blur(3px)}
 #csCanvas.cs-phone{width:375px}
 @container(max-width:820px){.cs-select{grid-template-columns:1fr 1fr}.cs-grid{grid-template-columns:1fr}.cs-stage{position:static;padding:12px}}
 @container(max-width:480px){.cs-select{grid-template-columns:1fr}}
+.cs-palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:7px}
+.cs-palette button{justify-content:flex-start;cursor:grab;padding:8px;font-size:12px}
+.cs-palette b{white-space:nowrap;color:#09694d;font-size:16px;width:20px;font-family:ui-monospace,monospace}
+.cs-palette button:hover{background:#eef9f1;border-color:#64a48d}
+.cs-props{background:#f3f7f5;border-radius:12px;padding:14px}
+#csBlocks [data-edit]{padding:6px 10px;min-height:32px}
+#csBlocks [data-edit=remove]{color:#994826}
+#csCanvas.cs-dragging{outline:3px solid #35a57e;outline-offset:5px}
+.cs-grid details{border-top:1px solid var(--line);padding-top:14px}
+.cs-grid details[open] summary{margin-bottom:14px}
+.cs-grid details>*+*{margin-top:12px}
+.cs-grid summary{font-weight:600;cursor:pointer}
+.cs-stage{max-height:calc(100vh - 40px);overflow:auto}
+@container(max-width:820px){.cs-stage{max-height:none}}

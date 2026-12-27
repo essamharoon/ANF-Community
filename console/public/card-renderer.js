@@ -52,6 +52,11 @@ export function mount(root=document,preview){
   }
   function failed(){
     waiting=0
+    if(proposalPending){
+      proposalPending=false
+      info.textContent='Proposal outcome unknown. Check Workflows before retrying.'
+      return
+    }
     if(opening){
       opening=false
       info.textContent='Ticket unavailable. Refresh My tickets and try again.'
@@ -114,6 +119,7 @@ export function mount(root=document,preview){
     ctx.fillStyle='black'
     bits.forEach((line,y)=>[...line].forEach((bit,x)=>{if(bit==='1')ctx.fillRect((x+4)*8,(y+4)*8,8,8)}))
     button(card,label('back','Back to My Tickets'),()=>render(current))
+    compose(card,ticket)
   }
   // Simulations are local. Never submit form values to the host or a provider.
   function ticketDemo(card,demo){
@@ -156,6 +162,7 @@ export function mount(root=document,preview){
         button(area,label('done','Done',config),show)
       },'primary')
       entry.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit.click()}}
+      compose(area,{},config)
       if(!preview)entry.focus?.()
     }
     if(demo)simulate(demo)
@@ -166,8 +173,8 @@ export function mount(root=document,preview){
     const v=String(BigInt(whole+part)*BigInt(n)).padStart(part.length+1,'0')
     return (part?v.slice(0,-part.length)+'.'+v.slice(-part.length):v)+' '+currency
   }
-  function cover(card,row){
-    if(!visible("image")||typeof row?.image!=='string'||!/^https:\/\/revel-api\.eh4\.me\/media\/(?:[\w-]+\/)*[\w.-]+\.(png|jpe?g|webp)$/i.test(row.image))return
+  function cover(card,row,explicit=false){
+    if((!explicit&&!visible("image"))||typeof row?.image!=='string'||!/^https:\/\/revel-api\.eh4\.me\/media\/(?:[\w-]+\/)*[\w.-]+\.(png|jpe?g|webp)$/i.test(row.image))return
     const img=add(card,'img','','cover')
     img.alt=row.event||row.name
     img.referrerPolicy='no-referrer'
@@ -208,6 +215,79 @@ export function mount(root=document,preview){
     }
     if(row.open)checkout(card,row,Number(row.price)?'Buy tickets on Revel ↗':'Get tickets on Revel ↗')
   }
+  // Build from a small vocabulary of data-only blocks. Keep native controls
+  // intact so their event handlers, ownership checks and proofs stay private.
+  function compose(card,row,config=design){
+    if(!config.blocks)return
+    const original=Array.from(card.childNodes)
+    card.replaceChildren()
+    const grid=add(card,'div','','blocks')
+    if(preview&&config===preview.edit)grid.dataset.editor='yes'
+    for(const [index,b] of config.blocks.entries()){
+      const cell=add(grid,'div','','cell '+b.type)
+      cell.dataset.index=index
+      cell.style.gridColumn='span '+b.span
+      cell.style.textAlign=b.align
+      if(b.type==='native'){cell.append(...original);continue}
+      if(b.type==='divider'){add(cell,'hr','');continue}
+      if(b.type==='space')continue
+      if(b.type==='image'){cover(cell,row,true);continue}
+      if(b.type==='button'){
+        if(!b.call&&!preview){cell.remove();continue}
+        const call=b.call||preview?.targets?.find(t=>t.id===b.target)
+        const btn=button(cell,b.text,()=>openAction(cell,{...b,call},row),b.primary?'primary':'secondary')
+        if(!call)btn.disabled=true
+        continue
+      }
+      const raw=b.key&&Object.hasOwn(row,b.key)?row[b.key]:undefined
+      let value=b.key?(['number','boolean','string'].includes(typeof raw)?String(raw):'—'):b.text
+      if(b.type==='date'&&Number.isFinite(Date.parse(value)))value=new Date(value).toLocaleDateString(undefined,{dateStyle:'medium',timeZone:'UTC'})
+      if(b.type==='number'&&value.trim()&&Number.isFinite(Number(value)))value=Number(value).toLocaleString(undefined,{maximumFractionDigits:6})
+      if(b.key&&b.text)add(cell,'small',b.text)
+      add(cell,b.type==='heading'?'h2':b.type==='badge'?'span':'div',value)
+    }
+  }
+  let proposalPending=false
+  function openAction(cell,b,row){
+    if((preview&&!preview.interactive)||waiting||committing)return
+    const target=b.call
+    const previous=cell.querySelector('.action-input')
+    if(previous){previous.remove();return}
+    const panel=add(cell,'div','','action-input')
+    add(panel,'strong',target.title)
+    const inputs=target.args.map(({name,label},i)=>{
+      const key=b.inputs[i],line=add(panel,'label',label)
+      const input=add(line,'input','')
+      input.type='text'
+      input.maxLength=500
+      input.autocomplete='off'
+      input.required=true
+      if(key){
+        input.readOnly=true
+        input.value=Object.hasOwn(row,key)&&['string','number','boolean'].includes(typeof row[key])?String(row[key]):''
+      }
+      return {input,name}
+    })
+    const message=add(panel,'small',target.proposal?'Send a proposal for owner review. This does not run the operation.':'')
+    function send(){
+      if(waiting||committing)return
+      if(inputs.some(({input})=>!input.value.trim())){
+        message.textContent='A required value is missing.'
+        return
+      }
+      if(preview){
+        message.textContent='Preview only · '+target.title+' · '+(inputs.map(({name,input})=>name+' = '+input.value).join(', ')||'No inputs')+'. Nothing sent.'
+        return
+      }
+      proposalPending=target.proposal
+      call(target.tool,Object.fromEntries(inputs.map(({input,name})=>[name,input.value])))
+      if(target.proposal)info.textContent='Sending proposal for review…'
+      panel.remove()
+    }
+    if(!preview&&!target.proposal&&b.inputs.every(Boolean))return send()
+    button(panel,preview?'Test mapping':target.proposal?'Send for owner review':'Continue',send,'primary')
+    button(panel,'Cancel',()=>panel.remove())
+  }
   function render(data){
     const result=data?.structuredContent?.result
     const view=data?._meta?.['anf/view']||{}
@@ -242,6 +322,7 @@ export function mount(root=document,preview){
         call(actions.confirm,{confirmation:proof},true)
       },'primary')
       button(card,label('edit','Edit selection'),()=>{if(!waiting)render(current)})
+      compose(card,row)
       return
     }
     current=data
@@ -257,6 +338,7 @@ export function mount(root=document,preview){
           add(card,'small',field(design,k,k.replaceAll('_',' ')))
           add(card,'div',String(row[k]))
         }
+        compose(card,row)
         continue
       }
       cover(card,row)
@@ -302,6 +384,7 @@ export function mount(root=document,preview){
             button(card,'Open in Revel',()=>notify('ui/open-link',{url:u.href},true))
         }catch{}
       }
+      compose(card,row)
     }
     if(view.type!=='myTickets')myTickets()
   }
@@ -317,6 +400,13 @@ export function mount(root=document,preview){
     if(d.id===1&&d.result)notify('ui/notifications/initialized',{})
     if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)render(d.params)
     if(waiting&&d.id===waiting){
+      if(proposalPending){
+        if(d.error||d.result?.isError||!d.result?.structuredContent?.result?.reference)return failed()
+        proposalPending=false
+        waiting=0
+        info.textContent='Pending owner review · '+d.result.structuredContent.result.reference
+        return
+      }
       if(opening){
         waiting=0
         if(d.error||d.result?.isError)return failed()
@@ -369,6 +459,12 @@ article>*{min-width:0;max-width:100%}.tier{border-top:1px dashed #71978c80;paddi
 .demo{display:grid;gap:var(--gap,8px);padding-inline:var(--space,0);border-top:1px solid #71978c55;margin-top:4px;padding-top:12px}
 .demo small{font-weight:600}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pair button{min-width:0;padding-inline:6px}.stepper{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center;font-variant-numeric:tabular-nums}
+.blocks{display:grid;gap:var(--gap,10px);grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.cell{min-width:0;overflow-wrap:anywhere}.cell.native,.action-input,.action-input label{display:grid;gap:var(--gap,9px);grid-template-columns:minmax(0,1fr)}
+.cell.native>*{min-width:0;max-width:100%}.cell small{display:block}
+.cell.badge span{display:inline-block;background:color-mix(in srgb,var(--accent) 13%,transparent);padding:4px 10px;border-radius:18px;font-size:13px;font-weight:650}
+.cell.number>div{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.cell.button>button{width:100%}.action-input{margin-top:10px;text-align:start}.cell.space{height:18px}.cell hr{border:0;border-top:1px solid #71978c66;margin:5px 0}
 article button{min-height:44px}article button.primary{font-size:16px}h2{font-size:clamp(18px,3vw,22px);line-height:1.22;text-wrap:balance}
 @media(max-width:420px){.journey{padding:12px}article{padding:var(--space,12px)}form,.stepper{gap:6px}}
 main[data-custom] article{border-inline-start:4px solid var(--accent)}button{overflow-wrap:anywhere;white-space:normal}[hidden]{display:none}`
