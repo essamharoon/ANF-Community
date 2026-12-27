@@ -127,6 +127,20 @@ test('Embedded selection → review → confirmation → receipt uses host tool 
   find('Buy tickets on Revel ↗').onclick()
   assert.equal(messages.at(-1).method,'ui/open-link')
   assert.equal(messages.at(-1).params.url,paid.rows[0].open)
+  const demoStart=messages.length
+  const tickets={kind:'personal',rows:[{name:'M15',status:'active'},{name:'M01',status:'cancelled'}]}
+  emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:tickets},_meta:presentation({journey:'myTickets'},tickets,{})}})
+  for(const action of ['Resell','Transfer']){
+    assert.equal(nodes(main).filter(n=>n.textContent===action).length,1)
+    find(action).onclick()
+    find('Cancel').onclick()
+    find(action).onclick()
+    find('Simulate').onclick()
+    assert.ok(find(action==='Resell'?'Demo listing created':'Demo transfer completed'))
+    find('Done').onclick()
+    assert.ok(find('active'))
+  }
+  assert.equal(messages.length,demoStart)
   const other={presentation:{columns:['city']},rows:[{city:'Riyadh',unselected:'hidden'}]}
   emit({method:'ui/notifications/tool-result',params:{structuredContent:{result:other},_meta:presentation({title:'Locations'},other,{})}})
   assert.ok(find('Riyadh')&&!find('hidden'))
