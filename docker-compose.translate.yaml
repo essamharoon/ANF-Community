@@ -1,0 +1,85 @@
+services:
+  console:
+    build: .
+    command: ["node", "scripts/coolify.mjs", "--auto"]
+    expose:
+      - "8080"
+    environment:
+      # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
+      SERVICE_FQDN_CONSOLE_8080:
+      ANF_BACKUP_S3_ENDPOINT: ${ANF_BACKUP_S3_ENDPOINT:-}
+      ANF_BACKUP_S3_REGION: ${ANF_BACKUP_S3_REGION:-}
+      ANF_BACKUP_S3_BUCKET: ${ANF_BACKUP_S3_BUCKET:-}
+      ANF_BACKUP_S3_PREFIX: ${ANF_BACKUP_S3_PREFIX:-anf}
+      ANF_BACKUP_S3_ACCESS_KEY_ID: ${ANF_BACKUP_S3_ACCESS_KEY_ID:-}
+      ANF_BACKUP_S3_SECRET_ACCESS_KEY: ${ANF_BACKUP_S3_SECRET_ACCESS_KEY:-}
+      ANF_ALERT_WEBHOOK_URL: ${ANF_ALERT_WEBHOOK_URL:-}
+      ANF_ALERT_FORMAT: ${ANF_ALERT_FORMAT:-json}
+      ANF_ALERT_ERRORS: ${ANF_ALERT_ERRORS:-3}
+      ANF_ALERT_DENIED: ${ANF_ALERT_DENIED:-25}
+      ANF_ALERT_LIMITED: ${ANF_ALERT_LIMITED:-50}
+      ANF_ENVIRONMENT: ${ANF_ENVIRONMENT:-test}
+      ANF_SESSION_KEY: ${ANF_SESSION_KEY:-}
+      ANF_CARD_TEAM: ${ANF_CARD_TEAM:-}
+      ANF_CARD_LANGUAGE: ${ANF_CARD_LANGUAGE:-}
+      ANF_CARD_TRANSLATE_URL: http://anf-translator:5000/translate
+      ANF_READ_CAPACITY: ${ANF_READ_CAPACITY:-1}
+      ANF_REQUIRE_DELEGATION: ${ANF_REQUIRE_DELEGATION:-0}
+      ANF_DIRECTORY_A2A: ${ANF_DIRECTORY_A2A:-0}
+      ANF_REVEL_MODE: ${ANF_REVEL_MODE:-verified}
+      ANF_REVEL_CLIENT_ID: ${ANF_REVEL_CLIENT_ID:-}
+      ANF_REVEL_FREE_AGENT: ${ANF_REVEL_FREE_AGENT:-}
+      ANF_MCP_REDIRECT_URIS: ${ANF_MCP_REDIRECT_URIS:-}
+      ANF_AI_PROVIDER: ${ANF_AI_PROVIDER:-local}
+      ANF_AI_MODEL: ${ANF_AI_MODEL:-}
+      ANF_AI_KEY: ${ANF_AI_KEY:-}
+      ANF_AI_HOST: ${ANF_AI_HOST:-}
+      ANF_AZURE_TENANT_ID: ${ANF_AZURE_TENANT_ID:-}
+      ANF_AZURE_CLIENT_ID: ${ANF_AZURE_CLIENT_ID:-}
+      ANF_AZURE_CLIENT_SECRET: ${ANF_AZURE_CLIENT_SECRET:-}
+      ANF_AZURE_SUBSCRIPTION_ID: ${ANF_AZURE_SUBSCRIPTION_ID:-}
+      ANF_AZURE_RESOURCE_GROUP: ${ANF_AZURE_RESOURCE_GROUP:-}
+      ANF_AZURE_ACCOUNT: ${ANF_AZURE_ACCOUNT:-}
+      ANF_COOLIFY_PROXY: ${ANF_COOLIFY_PROXY:-auto}
+      ANF_UPDATE_CHECK: ${ANF_UPDATE_CHECK:-true}
+      ANF_UPDATE_INTERVAL: ${ANF_UPDATE_INTERVAL:-24h}
+      ANF_UPDATE_CHANNEL: ${ANF_UPDATE_CHANNEL:-stable}
+      ANF_CONSOLE_ACCESS_KEY: ${SERVICE_PASSWORD_64_ANFCONSOLE}
+    volumes:
+      - data:/data
+      - vault:/vault
+      - snapshots:/snapshots
+    restart: unless-stopped
+    stop_grace_period: 45s
+
+  anf-translator:
+    # LibreTranslate v1.11.0, multi-architecture image. No host port or proxy route.
+    image: libretranslate/libretranslate@sha256:0fc2e45e252c94adb64046e8f21a6635f860bdeceeff1a15283434a7b7f98c30
+    restart: unless-stopped
+    cpus: 2.0
+    mem_limit: 3g
+    labels:
+      - traefik.enable=false
+    environment:
+      LT_LOAD_ONLY: ${ANF_TRANSLATE_MODELS:-en,ar,fr,es,de,ja}
+      LT_THREADS: "2"
+      LT_DISABLE_WEB_UI: "true"
+      LT_DISABLE_FILES_TRANSLATION: "true"
+      LT_BATCH_LIMIT: "220"
+      OMP_NUM_THREADS: "2"
+      ARGOS_INTER_THREADS: "1"
+      ARGOS_INTRA_THREADS: "2"
+    volumes:
+      - models:/home/libretranslate/.local
+    healthcheck:
+      test: ["CMD", "./venv/bin/python", "scripts/healthcheck.py"]
+      start_period: 6m
+      interval: 30s
+      timeout: 8s
+      retries: 4
+
+volumes:
+  models: {}
+  data: {}
+  vault: {}
+  snapshots: {}

@@ -73,3 +73,33 @@ test('language tags accept scripts and arbitrary regions, device translation onl
   assert.equal(packs.it.Order,'it Order')
   assert.ok(!sent.includes('hidden')&&!sent.includes('private'))
 })
+
+test('only the fixed private Compose translator can receive cleartext requests',async()=>{
+  const {localRequest}=await import('./card-language.mjs')
+  const url=new URL('http://anf-translator:5000/translate')
+  const signal=AbortSignal.timeout(1000)
+  const body={headers:{},payload:Buffer.from('test')}
+  for(const address of ['127.0.0.1','169.254.169.254','8.8.8.8'])
+    await assert.rejects(localRequest(url,signal,body,async()=>({address})),/Private/)
+  await assert.rejects(localRequest(new URL('/other',url),signal,body),/Invalid/)
+  const result=await localRequest(url,signal,body,async()=>({address:'172.22.0.3'}),(options,accept)=>({
+    on(){},end(payload){assert.equal(payload,body.payload);accept(options)}
+  }))
+  assert.equal(result.hostname,'172.22.0.3')
+  assert.equal(result.port,5000)
+  assert.equal(result.path,'/translate')
+})
+
+test('private worker never gets external credentials and reuses common controls between designs',async()=>{
+  const calls=[]
+  const t=cardTranslator({ANF_CARD_TRANSLATE_URL:'http://anf-translator:5000/translate',ANF_CARD_TRANSLATE_KEY:'external'},async(...args)=>{
+    assert.equal(JSON.parse(args[2].payload).api_key,undefined)
+    return mock(calls)(...args)
+  })
+  for(const title of ['Books','Store']){
+    const v=await t.localize({locale:'fr-CA',designs:{collection:{title}}})
+    assert.equal(v.packs['fr-CA'].Search,'fr Search')
+    assert.equal(v.packs['fr-CA'][title],'fr '+title)
+  }
+  assert.equal(calls.length,3)
+})

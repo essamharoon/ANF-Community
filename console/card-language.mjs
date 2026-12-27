@@ -1,14 +1,33 @@
 import {cardLanguages} from './public/card-renderer.js'
+import {request} from 'node:http'
+import {lookup} from 'node:dns/promises'
 import {outbound} from './outbound.mjs'
 
 const {ja,tag,labels}=cardLanguages()
 
+// Only this fixed Compose peer may use cleartext. Resolve once and pin the
+// private IPv4 address. Do not forward a remote translator key or follow redirects.
+const sibling='http://anf-translator:5000/translate'
+export async function localRequest(url,signal,{payload,headers},resolve=lookup,connect=request){
+  if(url.href!==sibling)throw Error('Invalid translation service')
+  const {address}=await resolve('anf-translator',{family:4})
+  const [a,b]=address.split('.').map(Number)
+  if(!(a===10||a===172&&b>=16&&b<=31||a===192&&b===168))throw Error('Private translation network required')
+  return new Promise((accept,reject)=>{
+    const req=connect({hostname:address,port:5000,path:'/translate',method:'POST',signal,agent:false,headers},accept)
+    req.on('error',reject)
+    req.end(payload)
+  })
+}
+
 // A deployment can opt in to a trusted LibreTranslate-compatible server.
 // Cache by exact copy and target. A failed translation never retries a tool.
-export function cardTranslator(env={},send=outbound){
+export function cardTranslator(env={},send){
   const defaultLanguage=tag(env.ANF_CARD_LANGUAGE)
   if(env.ANF_CARD_LANGUAGE?.trim()&&!defaultLanguage)throw Error('Invalid ANF_CARD_LANGUAGE')
   const endpoint=env.ANF_CARD_TRANSLATE_URL
+  const local=endpoint===sibling
+  send??=local?localRequest:outbound
   const cache=new Map()
   let running=0
   async function translate(target,q){
@@ -22,8 +41,8 @@ export function cardTranslator(env={},send=outbound){
     running++
     entry.work=(async()=>{
       try{
-        const payload=Buffer.from(JSON.stringify({source:'en',target,q,format:'text',api_key:env.ANF_CARD_TRANSLATE_KEY||undefined}))
-        const res=await send(new URL(endpoint),AbortSignal.timeout(2500),{method:'POST',payload,
+        const payload=Buffer.from(JSON.stringify({source:'en',target,q,format:'text',api_key:local?undefined:env.ANF_CARD_TRANSLATE_KEY||undefined}))
+        const res=await send(new URL(endpoint),AbortSignal.timeout(local?18000:2500),{method:'POST',payload,
           headers:{Accept:'application/json','Content-Type':'application/json','Content-Length':payload.length}})
         if(res.statusCode!==200){res.destroy();throw Error()}
         let size=0
@@ -60,7 +79,10 @@ export function cardTranslator(env={},send=outbound){
       const base=target==='ja'?ja:{}
       const q=labels(group).filter(s=>!Object.hasOwn(base,s)).slice(0,220)
       if(!q.length)return
-      const result=await translate(target,q)
+      // Reuse the shared controls across different providers, drafts and screens.
+      const common=q.filter(text=>Object.hasOwn(ja,text))
+      const custom=q.filter(text=>!Object.hasOwn(ja,text))
+      const result=local?Object.assign({},...await Promise.all([common,custom].filter(chunk=>chunk.length).map(chunk=>translate(target,chunk)))):await translate(target,q)
       if(Object.keys(result).length)packs[code]={...base,...result}
     }))
     if(Object.keys(packs).length)view.packs=packs
