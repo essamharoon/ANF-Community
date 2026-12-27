@@ -28,3 +28,21 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: docker build -t anf-console:check .
       - run: docker compose config --quiet
+      - name: Start and restart a disposable managed console
+        run: |
+          set -eu
+          container="$(docker run -d --network none --volume /data --volume /vault --volume /snapshots \
+            -e ANF_CONSOLE_ORIGIN=https://console.example.org -e ANF_UPDATE_CHECK=false \
+            anf-console:check node scripts/coolify.mjs --auto)"
+          trap 'docker rm -fv "$container" >/dev/null' EXIT
+          check_ready() {
+            for attempt in $(seq 1 45); do
+              if docker exec "$container" node -e 'fetch("http://127.0.0.1:8080/health/ready").then(r=>r.json()).then(d=>process.exit(d.ok && d.backupVerified ? 0 : 1))' 2>/dev/null; then return 0; fi
+              sleep 1
+            done
+            echo "Managed console failed readiness or backup verification"
+            return 1
+          }
+          check_ready
+          docker restart -t 45 "$container"
+          check_ready

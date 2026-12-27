@@ -11,7 +11,7 @@ For a fresh application-neutral workspace, follow [ANF Community](COMMUNITY.md).
 1. Sign in with the private owner key. Use **Settings → Rotate key** after handoff. Save the replacement immediately. Rotation closes other owner sessions.
 2. Open [Explore matches](https://console.anf.eh4.me/#matches). Try `M01`, a team, a city or `*`. **View match** opens the event in Revel. A separate fan login is required to book. These are demonstration fixtures with simulated dates.
 3. In **Playground**, choose **Ticket options** and run the prefilled opening match. Use an event ID from **View JSON response** for a different match. An offer is indicative. Revel checks eligibility and inventory at checkout.
-4. Edit the headline, color or call to action under **UI builder → Revel card settings**. These settings accompany ANF results and affect the console preview. They do not change the Revel site.
+4. Edit the headline, color or call to action under **Card Studio → API result formatting → Revel card settings**. These settings accompany ANF results and affect the console preview. They do not change the Revel site.
 
 ## Access and publication
 

@@ -2,6 +2,8 @@
 
 Use this release candidate for evaluation with synthetic data. The source checkout includes the console, sample applications and test suite. The npm package contains the SDK and CLI.
 
+See [the production assessment and release procedure](PRODUCTION.md) for current source verification, deployment checks and outstanding evidence.
+
 ## Install from source
 
 Use Node.js 24 with npm. See the [installation guide](INSTALL.md) and [protocol examples](INTEROPERABILITY.md).
