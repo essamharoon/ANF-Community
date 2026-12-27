@@ -1,5 +1,5 @@
 // One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
-export const uri='ui://anf/journeys-v6.html'
+export const uri='ui://anf/journeys-v7.html'
 export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
   _meta:{'openai/widgetCSP':{connect_domains:[],resource_domains:['https://revel-api.eh4.me']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:['https://revel-api.eh4.me']}}}}
 export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}
@@ -15,7 +15,7 @@ export function presentation(route,result,actions){
 function mount(){
   const list=document.querySelector('main'),info=document.getElementById('info')
   const form=document.querySelector('form'),heading=document.querySelector('header')
-  let seq=0,waiting=0,actions={},current,committing=false,order,checking=false
+  let opening=false,seq=0,waiting=0,actions={},current,committing=false,order,checking=false
   function notify(method,params,request=false){
     parent.postMessage({jsonrpc:'2.0',method,params,...(request?{id:++seq}:{})},'*')
   }
@@ -50,6 +50,11 @@ function mount(){
   }
   function failed(){
     waiting=0
+    if(opening){
+      opening=false
+      info.textContent='Ticket unavailable. Refresh My tickets and try again.'
+      return
+    }
     if(checking)return reconcile()
     if(committing){
       committing=false
@@ -79,32 +84,71 @@ function mount(){
   function myTickets(){
     if(actions.myTickets)button(list,'My tickets',()=>call(actions.myTickets))
   }
-  // Local previews only. No credentials, recipient data or host calls.
+  function showPass(ticket){
+    const bits=ticket?.matrix
+    if(!Array.isArray(bits)||bits.length<21||bits.length>177||!bits.every(r=>r.length===bits.length&&/^[01]+$/.test(r)))return failed()
+    opening=false
+    heading.textContent='My ticket'
+    form.hidden=true
+    list.replaceChildren()
+    info.textContent='Keep this QR code private.'
+    const card=add(list,'article','','pass')
+    cover(card,ticket)
+    add(card,'h2',ticket.name)
+    add(card,'div',ticket.tier+' · '+new Date(ticket.start).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+' Riyadh time')
+    if(ticket.reference)add(card,'small','Booking reference')
+    if(ticket.reference)add(card,'code',ticket.reference)
+    if(ticket.number)add(card,'strong','Ticket no. '+ticket.number)
+    const canvas=add(card,'canvas','Ticket QR code','qr')
+    canvas.width=canvas.height=(bits.length+8)*8
+    canvas.setAttribute('role','img')
+    canvas.setAttribute('aria-label','Ticket QR code')
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.fillStyle='black'
+    bits.forEach((line,y)=>[...line].forEach((bit,x)=>{if(bit==='1')ctx.fillRect((x+4)*8,(y+4)*8,8,8)}))
+    button(card,'Back to My Tickets',()=>render(current))
+  }
+  // Simulations are local. Never submit form values to the host or a provider.
   function ticketDemo(card){
     const area=add(card,'div','','demo')
-    const show=()=>{
+    function show(){
       area.replaceChildren()
       add(area,'small','Demo actions')
       const buttons=add(area,'div','','pair')
-      for(const action of ['Resell','Transfer']){
-        button(buttons,action,()=>preview(action))
-      }
+      for(const action of ['Resell','Transfer'])button(buttons,action,()=>preview(action))
     }
     function preview(action){
       area.replaceChildren()
       const resale=action==='Resell'
       add(area,'strong',action+' · Demo')
-      add(area,'div',resale?'Preview a free listing at SAR 0.00. Nothing will be published.':
-        'Preview sending this ticket to a sample recipient, Demo Guest. No invitation will be sent.')
+      const label=add(area,'label',resale?'Resale price (SAR)':'Recipient email')
+      const field=add(label,'input','')
+      field.type=resale?'text':'email'
+      field.inputMode=resale?'decimal':'email'
+      field.autocomplete='off'
+      field.maxLength=resale?10:254
+      field.placeholder=resale?'50.00':'guest@example.com'
+      const hint=add(area,'small',resale?'Simulation only. No listing will be published.':'Use a sample email. No message or ticket will be sent.')
       const buttons=add(area,'div','','pair')
       button(buttons,'Cancel',show)
-      button(buttons,'Simulate',()=>{
+      const submit=button(buttons,'Submit',()=>{
+        const value=field.value.trim()
+        if(resale?!/^\d{1,7}(?:\.\d{1,2})?$/.test(value):
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)||field.validity?.valid===false){
+          hint.textContent=resale?'Enter a nonnegative price with up to two decimals.':'Enter a valid email address.'
+          field.focus?.()
+          return
+        }
         area.replaceChildren()
         add(area,'strong',resale?'Demo listing created':'Demo transfer completed')
-        add(area,'div',resale?'No listing was published. Your ticket remains active.':
-          'No ticket was sent. Your ticket remains active.')
+        add(area,'div',resale?'Resale price · SAR '+Number(value).toFixed(2):'Recipient · '+value)
+        add(area,'div',resale?'Nothing published. Your ticket remains active.':'Nothing sent. Your ticket remains active.')
         button(area,'Done',show)
       },'primary')
+      field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit.click()}}
+      field.focus?.()
     }
     show()
   }
@@ -188,7 +232,7 @@ function mount(){
     current=data
     if(result.kind==='receipt')add(list,'strong','Reservation confirmed','success')
     const generic=view.type==='collection'
-    for(const row of result.rows.slice(0,50)){
+    for(const [index,row] of result.rows.slice(0,50).entries()){
       const card=add(list,'article','')
       if(generic){
         for(const k of view.fields?.length?view.fields:Object.keys(row).slice(0,40)){
@@ -204,7 +248,16 @@ function mount(){
       if(row.start)add(card,'div',Number.isFinite(Date.parse(row.start))?new Date(row.start).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+' Riyadh time':row.start)
       if(row.city||row.venue)add(card,'div',[row.venue,row.city].filter(Boolean).join(' · '))
       for(const k of ['address','status','tier','reference'])if(row[k])add(card,'div',row[k])
-      if(view.type==='myTickets'&&row.status==='active')ticketDemo(card)
+      if(view.type==='myTickets'&&row.status==='active'){
+        const handle=data._meta?.['anf/handles']?.[index]
+        if(actions.view&&handle)button(card,'View Ticket',()=>{
+          if(waiting||committing)return
+          opening=true
+          call(actions.view,{handle})
+          info.textContent='Verifying your ticket…'
+        },'primary')
+        ticketDemo(card)
+      }
       if(result.kind==='receipt')add(card,'strong','Tickets issued · '+row.quantity)
       if(row.total!=null)add(card,'strong',row.total+' '+row.currency)
       if(row.end)add(card,'small','Ends '+row.end)
@@ -240,6 +293,11 @@ function mount(){
     if(d.id===1&&d.result)notify('ui/notifications/initialized',{})
     if(d.method==='ui/notifications/tool-result'&&!waiting&&!committing)render(d.params)
     if(waiting&&d.id===waiting){
+      if(opening){
+        waiting=0
+        if(d.error||d.result?.isError)return failed()
+        return showPass(d.result?._meta?.['anf/ticket'])
+      }
       if(checking){
         waiting=0
         return reconcile(d.error||d.result?.isError?undefined:d.result)
@@ -283,6 +341,8 @@ input{flex:1;min-width:0}button{cursor:pointer;font-weight:600}button:hover{back
 .primary,button.primary:hover{background:#006b53;color:white}.success{grid-column:1/-1;background:#58be9226;border-radius:12px;padding:12px}
 main>button{justify-self:start}.cover{display:block;width:100%;max-height:310px;object-fit:contain;border-radius:11px;background:#101a24}
 article>*{min-width:0;max-width:100%}.tier{border-top:1px dashed #71978c80;padding-top:12px;font-size:17px}
+.pass .qr{width:min(100%,296px);height:auto;justify-self:center;image-rendering:pixelated}
+.pass code{font-size:15px;letter-spacing:.02em}.demo label{display:grid;gap:6px}.demo input{width:100%}
 .demo{display:grid;gap:8px;border-top:1px solid #71978c55;margin-top:4px;padding-top:12px}
 .demo small{font-weight:600}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pair button{min-width:0;padding-inline:6px}.stepper{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center;font-variant-numeric:tabular-nums}

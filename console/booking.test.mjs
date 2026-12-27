@@ -135,7 +135,13 @@ test('Embedded selection → review → confirmation → receipt uses host tool 
     find(action).onclick()
     find('Cancel').onclick()
     find(action).onclick()
-    find('Simulate').onclick()
+    const input=nodes(main).find(n=>n.placeholder)
+    input.value=action==='Resell'?'-2':'bad'
+    find('Submit').onclick()
+    assert.ok(find('Submit'))
+    input.value=action==='Resell'?'75.25':'guest@example.com'
+    find('Submit').onclick()
+    assert.ok(find(action==='Resell'?'Resale price · SAR 75.25':'Recipient · guest@example.com'))
     assert.ok(find(action==='Resell'?'Demo listing created':'Demo transfer completed'))
     find('Done').onclick()
     assert.ok(find('active'))
@@ -241,7 +247,7 @@ test('ChatGPT OAuth with a simulated provider gates app calls on a displayed off
   await client.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{authorization:'Bearer '+grant.access_token}}}))
   t.after(()=>client.close())
   const list=(await client.listTools()).tools
-  assert.equal(list.length,5)
+  assert.equal(list.length,6)
   const call=(name,args)=>client.callTool({name,arguments:args})
   assert.match((await call(access.name,{})).content[0].text,/access is active/)
   assert.ok((await call(actions.quote,selection)).isError)

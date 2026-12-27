@@ -9,13 +9,14 @@ import {consoleApp} from './server.mjs'
 import {example} from './public/studio.js'
 
 for(const [name,redirect_uri] of [
+  ['Revel','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['Revel','https://claude.ai/api/mcp/auth_callback'],
   ['Gemini CLI','http://localhost:33418/oauth/callback'],
   ['Workflows','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['ChatGPT','https://chatgpt.com/connector_platform_oauth_redirect'],
   ['Codex','http://127.0.0.1:50327/callback/bF8NVAeo0lFs'],
   ['Codex legacy','http://127.0.0.1:50327/callback']
-])test(name+' OAuth, scoped MCP reads, refresh and revocation',async t=>{
+])test(name+(name==='Revel'&&redirect_uri.includes('chatgpt')?' private ticket':'')+' OAuth, scoped MCP reads, refresh and revocation',async t=>{
   const dir=mkdtempSync(tmpdir()+'/anf-mcp-'),origin='https://console.example.org'
   const key=randomBytes(32).toString('hex'),owner=createHash('sha256').update(key).digest('hex')
   const calls=[],secret='test-private-upstream'
@@ -46,7 +47,7 @@ for(const [name,redirect_uri] of [
       assert.ok(request.active())
       const who=request.headers.Authorization.match(/^Bearer private-(Alice|Bob)$/)[1]
       if(denied&&who==='Alice'){request.onDenied();throw Error('revoked')}
-      return {count:30,results:[{event:{name:who+' Cup'},tier:{name:'West'},status:'active',guest_name:secret,
+      return {count:30,results:[{id:'00000000-0000-4000-8000-000000000001',anf_reference:'a'.repeat(24),event:{name:who+' Cup',cover_art:'/media/example.png'},tier:{name:'West'},status:'active',guest_name:secret,
         seller_name:'Club',total_gross:'123',currency:'SAR',buyer_email:secret,pdf_url:secret,custom_message:secret}]}
     }
     calls.push(request)
@@ -293,7 +294,7 @@ for(const [name,redirect_uri] of [
       t.after(()=>c.close())
       await c.connect(new StreamableHTTPClientTransport(new URL(mcp),{requestInit:{headers:{authorization:'Bearer '+fresh.access_token}}}))
       const list=(await c.listTools()).tools
-      assert.equal(list.length,7)
+      assert.equal(list.length,client_id==='anf-chatgpt'?8:7)
       return {c,call:(i=3)=>c.callTool({name:list[i].name,arguments:{}})}
     }
     reviewed=false
@@ -305,6 +306,16 @@ for(const [name,redirect_uri] of [
     assert.equal(one.structuredContent.result.rows[0].name,'Alice Cup')
     assert.equal(two.structuredContent.result.rows[0].name,'Bob Cup')
     assert.equal(one.structuredContent.result.truncated,true)
+    if(client_id==='anf-chatgpt'){
+      const handle=one._meta['anf/handles'][0]
+      const view={name:one._meta['anf/actions'].view,arguments:{handle}}
+      const detail=await a.c.callTool(view)
+      assert.equal(detail._meta['anf/ticket'].reference,'a'.repeat(24))
+      assert.ok(detail._meta['anf/ticket'].matrix.length>=21)
+      assert.equal(detail._meta['anf/ticket'].image,'https://revel-api.eh4.me/media/example.png')
+      assert.ok((await b.c.callTool(view)).isError)
+      assert.doesNotMatch(JSON.stringify([one,detail.content]),/00000000-|aaaaaaaaaa|matrix/)
+    }
     assert.doesNotMatch(JSON.stringify([one,two,await a.call(4),await b.call(5)]),/private-|test-private/)
     const bills=await b.call(6)
     assert.equal(bills.structuredContent.result.rows[0].total,'123')

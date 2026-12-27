@@ -61,7 +61,9 @@ class Tests(unittest.TestCase):
         sql = sqlite3.connect(":memory:")
         self.addCleanup(sql.close)
         sql.executescript(Path(__file__).with_name("receipts.sql").read_text().replace("timestamptz", "text"))
-        cursor = NS(execute=lambda q, args: sql.execute(q.replace("%s", "?"), args))
+        db_cursor = sql.cursor()
+        cursor = NS(execute=lambda q, args: db_cursor.execute(q.replace("%s", "?"), args),
+                    fetchall=db_cursor.fetchall)
         cache = {}
         access = NS(user_id=1, pk=10, application=self.app, scope="me:read tickets:book")
         oauth = NS(user=NS(pk=1, is_active=True, email_verified=True), access_token=access)
@@ -79,6 +81,7 @@ class Tests(unittest.TestCase):
         event = NS(pk=2, start=NS(isoformat=lambda: "2027-01-01T12:00:00Z"))
         with patch.dict(sys.modules, modules), patch.object(booking, "resolve", return_value=(event, NS(pk=3))), \
                 patch.object(booking, "issue") as issue:
+            issue.return_value = [NS(pk="ticket-a"), NS(pk="ticket-b")]
             quote = booking.handle(request)["quote"]
             request.method, request.path_info, request.GET = "POST", booking.CONFIRM, {}
             request.body = json.dumps({"quote": quote}).encode()
@@ -88,7 +91,12 @@ class Tests(unittest.TestCase):
             with patch.object(booking.time, "time", return_value=10**11), self.assertRaises(ValueError):
                 booking.handle(request)
             issue.assert_not_called()
-            self.assertEqual(booking.handle(request)["status"], "confirmed")
+            receipt = booking.handle(request)
+            self.assertEqual(receipt["status"], "confirmed")
+            dashboard = {"results": [dict(id="ticket-a", status="active"), dict(id="other", status="active"),
+                                     dict(id="ticket-b", status="cancelled")]}
+            booking.annotate_tickets(dashboard, cursor)
+            self.assertEqual([r.get("anf_reference") for r in dashboard["results"]], [receipt["reference"], None, None])
             with self.assertRaises(sqlite3.IntegrityError):
                 booking.handle(request)
             issue.assert_called_once()
