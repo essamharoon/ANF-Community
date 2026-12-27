@@ -77,3 +77,29 @@ Use an authorized workspace with developer access and a separate isolated enviro
 3. Confirm an unsupported city returns no data. Ask to book and verify no write occurs. Save a redacted screenshot, client version, revision and result before recording a native pass. Disconnect and remove the temporary route.
 
 For your own application, replace the sample with an authenticated, scoped backend integration. Re-review the policy digest, tenant boundaries, data handling and operational controls in [Operations](OPERATIONS.md).
+
+## Publishing cards from the ANF Console
+
+Open **Tools → Card Studio** at `/#cards`. Choose a provider, then a card.
+Each published API read and shared read workflow has a default version 1.
+Proposals, unshared workflows and directory-only listings do not have a result card.
+The workspace owner edits cards for connected providers.
+
+- Change the heading, accent or spacing. For ordinary reads, customize labels,
+  hide fields and move fields up in the approved result projection.
+- Revel’s ticket selector also has a confirmation and receipt. My Tickets has
+  separate View Ticket, Resell and Transfer screens. Configure available
+  buttons and optional fields without changing permissions or booking rules.
+- Preview phone or wide layouts using sample values. The sample QR is inert.
+  Resale and transfer remain local simulations in ChatGPT.
+- **Save draft** stores a workspace-only edit. **Publish** makes the current
+  design available to new MCP results. Existing chat messages retain the
+  previous result. Refresh cached tool definitions once when upgrading from
+  the previous widget to `journeys-v8`.
+- **Version history → Load as draft** restores a design for review. Publish it
+  to roll back. The console retains the latest 20 published versions per card.
+
+Hiding fields affects presentation only. Change the approved API projection to
+restrict the data returned to an assistant. Card designs cannot add API fields,
+scripts, network destinations, tool permissions or actions. Remapping a route
+to a new provider or column schema starts a fresh design history.

@@ -70,7 +70,7 @@ export function fanPermissions(record,flows){
 
 // This server is a single-resource issuer. All grants are local to one console
 // process. Restarts drop sessions. No raw agent key is retained or forwarded.
-export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
+export function mountMcp(app,{publishedCards=()=>({}),bookingAgent,reserve,revel,origin,agent,current,allows,healthy,proofs,suggest,callbackURLs=process.env.ANF_MCP_REDIRECT_URIS||''}){
   const scopes=reserve?[scope,'anf.book']:[scope]
   const full=scopes.join(' ')
   // This tool requests fresh consent. It cannot mint a token, quote or book.
@@ -356,14 +356,14 @@ export function mountMcp(app,{bookingAgent,reserve,revel,origin,agent,current,al
           Object.assign(actions,bookingActions)
         }else if(canRequestBooking())actions.access=accessTool.name
         const lines=result.rows.map(row=>Object.entries(row).map(([k,v])=>k+' · '+String(v).replace(/[\r\n]+/g,' ')).join(' | '))
-        const meta=presentation(route,result,actions)
+        const meta=presentation(route,result,actions,publishedCards(route))
         if(privateList&&owned.length){
           actions.view=ticketView.name
           meta['anf/handles']=owned.map(t=>t.status==='active'&&t.id?handle(t.id):null)
         }
         return {_meta:meta,structuredContent:{result},content:[{type:'text',text:[result.message,...lines,result.open,...(result.actions||[]).map(a=>a.name+' · '+a.open)].filter(Boolean).join('\n')}]}
       }
-      return {...(!route.proposal?{_meta:presentation(route,result,{})}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
+      return {...(!route.proposal?{_meta:presentation(route,result,{},publishedCards(route))}:{}),structuredContent:{result},content:[{type:'text',text:JSON.stringify(result)}]}
     })
     // Internal, request-only proof. OAuth tokens never work as REST keys.
     proofs.set(credential,session.digest)
