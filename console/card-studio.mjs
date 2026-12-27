@@ -87,11 +87,13 @@ export function cardStudio({translator,current,read,save,tx,log,action}){
     return {...spec,revision,draft,variants,published:history[0],versions:history.map(({version,at,design})=>({version,at,title:design.title})),
       library:library.map(({id,design})=>({id,title:design.title}))}
   }
-  action('cards',async({previewLanguage,design}={})=>{
+  action('cards',async({previewLanguage,design,source}={})=>{
     if(previewLanguage){
       const locale=cardLanguages().tag(previewLanguage)
       check(locale&&design,'Invalid preview language.')
-      const view=await translator.localize({locale,designs:{preview:design}})
+      const spec=source===scratch.id?scratch:catalog().find(c=>c.id===source)
+      check(spec,'Choose a card to preview.')
+      const view=await translator.localize({locale,designs:{[spec.kind]:design}},spec.provider)
       return {packs:view.packs||{}}
     }
     return {cards:catalog().map(summary),scratch:summary(scratch),defaultLanguage:translator?.defaultLanguage,translation:translator?.enabled}

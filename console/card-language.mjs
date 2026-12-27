@@ -61,7 +61,7 @@ export function cardTranslator(env={},send){
     })()
     return entry.work
   }
-  async function localize(view){
+  async function localize(view,brand){
     const {designs,locale}=view
     if(defaultLanguage)view.defaultLanguage=defaultLanguage
     if(!endpoint)return view
@@ -77,12 +77,40 @@ export function cardTranslator(env={},send){
       const lang=new Intl.Locale(code)
       const target=lang.language==='zh'&&lang.maximize().script==='Hant'?'zt':lang.language
       const base=target==='ja'?ja:{}
-      const q=labels(group).filter(s=>!Object.hasOwn(base,s)).slice(0,220)
-      if(!q.length)return
-      // Reuse the shared controls across different providers, drafts and screens.
-      const common=q.filter(text=>Object.hasOwn(ja,text))
-      const custom=q.filter(text=>!Object.hasOwn(ja,text))
-      const result=local?Object.assign({},...await Promise.all([common,custom].filter(chunk=>chunk.length).map(chunk=>translate(target,chunk)))):await translate(target,q)
+      const original=labels(group).filter(s=>!Object.hasOwn(base,s)).slice(0,220)
+      if(!original.length)return
+      // Keep the provider name out of machine translation. Preserve it as a separate attribution.
+      const prepared=original.map(s=>{
+        if(!brand||!s.includes(brand))return s
+        return s.replaceAll(brand+'’s','').replaceAll(brand,'').replace(/ +/g,' ')
+          .replace(/ (on|in|with|by)(?= *[.↗…]| *$)/g,'').trim()
+      })
+      const common=[],custom=[]
+      prepared.forEach((text,i)=>{
+        if(text)(Object.hasOwn(ja,original[i])?common:custom).push(text)
+      })
+      const batches=[]
+      for(const list of local?[common,custom]:[[...common,...custom]]){
+        const unique=[...new Set(list)]
+        for(let i=0;i<unique.length;i+=24)batches.push(unique.slice(i,i+24))
+      }
+      const translated={}
+      // Keep cold calls bounded and reuse identical batches across designs.
+      let finished=false,timer
+      async function next(){
+        while(!finished&&batches.length)Object.assign(translated,await translate(target,batches.shift()))
+      }
+      try{
+        await Promise.race([Promise.all([next(),next()]),new Promise(resolve=>{
+          timer=setTimeout(resolve,local?14500:2500)
+        })])
+      }finally{finished=true;clearTimeout(timer)}
+      const result=Object.fromEntries(original.flatMap((s,i)=>{
+        const key=prepared[i]
+        if(!Object.hasOwn(translated,key))return []
+        const value=translated[key]
+        return [[s,key===s?value:value+' · '+brand]]
+      }))
       if(Object.keys(result).length)packs[code]={...base,...result}
     }))
     if(Object.keys(packs).length)view.packs=packs

@@ -144,8 +144,8 @@ export async function mountCards(node,{api,esc:e,toast,role='owner'}){
         timer=setTimeout(async()=>{
           let result={}
           try{
-            if(translation)result=(await api('cards',{previewLanguage:language,design:draft})).packs
-            if(!result[language])result=await device(language,{preview:draft})
+            if(translation)result=(await api('cards',{previewLanguage:language,design:draft,source:card.id})).packs
+            if(!result[language])result=await device(language,{[card.kind]:draft})
           }catch{}
           if(rev!==seq||!canvas.isConnected)return
           if(result[language])preview(result)
