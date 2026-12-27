@@ -1,5 +1,5 @@
 // One trusted view for projected ANF reads. No provider HTML, URLs or scripts are evaluated.
-export const uri='ui://anf/journeys-v5.html'
+export const uri='ui://anf/journeys-v6.html'
 export const resource={uri,name:'ANF interactive results',mimeType:'text/html;profile=mcp-app',
   _meta:{'openai/widgetCSP':{connect_domains:[],resource_domains:['https://revel-api.eh4.me']},ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:['https://revel-api.eh4.me']}}}}
 export const viewMeta={ui:{resourceUri:uri},'openai/outputTemplate':uri,'openai/widgetAccessible':true}
@@ -78,6 +78,35 @@ function mount(){
   }
   function myTickets(){
     if(actions.myTickets)button(list,'My tickets',()=>call(actions.myTickets))
+  }
+  // Local previews only. No credentials, recipient data or host calls.
+  function ticketDemo(card){
+    const area=add(card,'div','','demo')
+    const show=()=>{
+      area.replaceChildren()
+      add(area,'small','Demo actions')
+      const buttons=add(area,'div','','pair')
+      for(const action of ['Resell','Transfer']){
+        button(buttons,action,()=>preview(action))
+      }
+    }
+    function preview(action){
+      area.replaceChildren()
+      const resale=action==='Resell'
+      add(area,'strong',action+' · Demo')
+      add(area,'div',resale?'Preview a free listing at SAR 0.00. Nothing will be published.':
+        'Preview sending this ticket to a sample recipient, Demo Guest. No invitation will be sent.')
+      const buttons=add(area,'div','','pair')
+      button(buttons,'Cancel',show)
+      button(buttons,'Simulate',()=>{
+        area.replaceChildren()
+        add(area,'strong',resale?'Demo listing created':'Demo transfer completed')
+        add(area,'div',resale?'No listing was published. Your ticket remains active.':
+          'No ticket was sent. Your ticket remains active.')
+        button(area,'Done',show)
+      },'primary')
+    }
+    show()
   }
   function money(price,n,currency){
     const [whole,part='']=String(price).split('.')
@@ -175,6 +204,7 @@ function mount(){
       if(row.start)add(card,'div',Number.isFinite(Date.parse(row.start))?new Date(row.start).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'})+' Riyadh time':row.start)
       if(row.city||row.venue)add(card,'div',[row.venue,row.city].filter(Boolean).join(' · '))
       for(const k of ['address','status','tier','reference'])if(row[k])add(card,'div',row[k])
+      if(view.type==='myTickets'&&row.status==='active')ticketDemo(card)
       if(result.kind==='receipt')add(card,'strong','Tickets issued · '+row.quantity)
       if(row.total!=null)add(card,'strong',row.total+' '+row.currency)
       if(row.end)add(card,'small','Ends '+row.end)
@@ -253,7 +283,9 @@ input{flex:1;min-width:0}button{cursor:pointer;font-weight:600}button:hover{back
 .primary,button.primary:hover{background:#006b53;color:white}.success{grid-column:1/-1;background:#58be9226;border-radius:12px;padding:12px}
 main>button{justify-self:start}.cover{display:block;width:100%;max-height:310px;object-fit:contain;border-radius:11px;background:#101a24}
 article>*{min-width:0;max-width:100%}.tier{border-top:1px dashed #71978c80;padding-top:12px;font-size:17px}
-.stepper{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center;font-variant-numeric:tabular-nums}
+.demo{display:grid;gap:8px;border-top:1px solid #71978c55;margin-top:4px;padding-top:12px}
+.demo small{font-weight:600}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pair button{min-width:0;padding-inline:6px}.stepper{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;text-align:center;font-variant-numeric:tabular-nums}
 article button{min-height:44px}article button.primary{font-size:16px}h2{font-size:clamp(18px,3vw,22px);line-height:1.22;text-wrap:balance}
 @media(max-width:420px){.journey{padding:12px}article{padding:12px}form,.stepper{gap:6px}}
 [hidden]{display:none}</style><body dir="auto"><div class="journey"><header>ANF</header><form hidden><input required maxlength="160" aria-label="Event name" placeholder="Event or team name"><button class="primary">Search</button></form><p id="info" role="status"></p><main></main></div><script>(${mount.toString()})()</script></body></html>`
