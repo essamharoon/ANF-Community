@@ -12,15 +12,19 @@ test('separate organizations, viewer, draft editor, owner review and session rev
   const editor=key(),viewer=key(),owner=key()
   async function workspace(name,team){
     const dir=mkdtempSync(tmpdir()+'/anf-team-'),origin='https://'+name+'.example.org'
-    const instance=consoleApp({origin,dir,owner:digest(owner),opsEnv:{ANF_CARD_TEAM:JSON.stringify(team)}})
+    const instance=consoleApp({origin,dir,reader:async()=>[{title:'كتاب',author:'Sample',private:'unapproved-field'}],owner:digest(owner),opsEnv:{ANF_CARD_TEAM:JSON.stringify(team)}})
     const server=instance.app.listen(0,'127.0.0.1')
     await once(server,'listening')
     t.after(()=>{server.closeAllConnections();server.close();instance.close();rmSync(dir,{force:true,recursive:true})})
-    return async (path,body={},cookie='',expected=200)=>{
+    const host='http://127.0.0.1:'+server.address().port
+    const admin=async (path,body={},cookie='',expected=200)=>{
       const r=await fetch('http://127.0.0.1:'+server.address().port+'/admin/'+path,{method:'POST',headers:{origin,cookie,'content-type':'application/json'},body:JSON.stringify(body)})
       assert.equal(r.status,expected,path)
       return r.headers.get('set-cookie')?.split(';')[0]||r.json()
     }
+    admin.invoke=credential=>fetch(host+'/v1/invoke',{method:'POST',headers:{authorization:'Bearer '+credential,'content-type':'application/json'},
+      body:JSON.stringify({capability:'books.browse',input:{}})})
+    return admin
   }
   const a=await workspace('library',[{id:'designer',role:'editor',digest:digest(editor)},{id:'qa',role:'viewer',digest:digest(viewer)}])
   const b=await workspace('rail',[])
@@ -43,6 +47,15 @@ test('separate organizations, viewer, draft editor, owner review and session rev
   const publish={...draft,revision:1,op:'publish'}
   await a('card',publish,e,403)
   assert.equal((await a('card',publish,o)).published.design.title,'My library')
+  const agent=await a('agent',{name:'Library pilot',ids:['books.browse'],days:1},o)
+  const response=await a.invoke(agent.key)
+  assert.equal(response.status,200)
+  const payload=await response.json()
+  assert.equal(payload.result.rows[0].title,'كتاب')
+  assert.ok(!JSON.stringify(payload).includes('unapproved-field'))
+  assert.equal((await b.invoke(agent.key)).status,401)
+  await a('revoke',{id:agent.id},o)
+  assert.equal((await a.invoke(agent.key)).status,401)
   await a('endothers',{},o)
   await a('cards',{},e,401)
   await a('cards',{},v,401)
