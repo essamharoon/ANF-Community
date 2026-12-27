@@ -445,8 +445,23 @@ function stagedPanel(){
   '<div class="item">'+info('Build '+r.revision,r.managed?(r.update?'A reviewed update is staged.':r.undo?'Latest staged release. Undo restores the previous code.':'No additional release staged.'):'Use the managed launcher to switch releases.')+
   '<div class="row">'+controls+'</div></div><div class="item">The console restarts during a switch. Your workspace and records stay in place.</div></div>'
 }
+function incidentPanel(){
+ const {labels,config,history,channel,active}=state.alerts
+ const remote=state.offsite
+ return `<div class="panel">${head('Offsite backup',badge(remote.state))}
+ <div class="pad stack">${remote.last?info('Last verified copy',new Date(remote.last.checked).toLocaleString())+
+ info('Snapshot SHA-256',remote.last.sha256)+info('Audit fingerprint',remote.last.fingerprint):
+ '<small>Configure private S3 storage in the deployment environment. Keep the recovery key separately.</small>'}</div></div>
+ <div class="panel">${head('Incident alerts',badge(channel))}
+ <form id="alerts" class="pad stack"><small>${channel==='console'?'Console only. Set ANF_ALERT_WEBHOOK_URL to notify an external channel.':channel==='invalid'?'Check the webhook URL and format.':'Delivery uses the webhook configured in the deployment.'} Counts cover the last 15 minutes.</small>
+ ${Object.entries(labels).map(([k,v])=>`<label class="check row"><input type="checkbox" name="events" value="${esc(k)}" ${config.events.includes(k)?'checked':''}>${esc(v)} ${active.includes(k)?badge('Open','amber'):''}</label>`).join('')}
+ <div class="controls">${Object.entries(config.thresholds).map(([k,n])=>`<label>${esc(labels[k])}<input type="number" min="1" max="100000" required name="${esc(k)}" value="${esc(n)}"></label>`).join('')}</div>
+ <div class="row"><button class="primary">Save alerts</button><button type="button" data-action="alertreset">Use defaults</button>
+ ${['json','slack','discord'].includes(channel)?'<button type="button" data-action="alerttest">Send test</button>':''}</div></form>
+ ${history.slice(0,6).map(e=>'<div class="item">'+info(e.status+' · '+e.incidents.map(k=>labels[k]||'Test').join(', '),new Date(e.at).toLocaleString()+' · '+e.delivery)+'</div>').join('')}</div>`
+}
 function settings(){
- return title('Workspace security and deployment information.')+releasePanel()+protection()+
+ return title('Workspace security and deployment information.')+releasePanel()+protection()+incidentPanel()+
  `<div class="panel">${head('ANF Community')}
  <div class="item">${info('ANF SDK · 1.0.0-rc.4','Embedded runtime with server-to-server REST access')}</div>
  <div class="item">${info('Gateway endpoint',(state.gatewayOrigin||location.origin)+'/v1')}</div>
@@ -522,6 +537,10 @@ document.addEventListener('click',async e=>{
  if(!e.target.closest('aside')||e.target.closest('nav a'))$('aside')?.classList.remove('open')
  if(!a||a==='export')return
  if(a==='close')return modal.close()
+ if(a==='alerttest'||a==='alertreset')return busy(b,async()=>{
+   await api(a==='alerttest'?a:'alerts',{reset:true})
+   return render()
+ })
  if(a==='testMcp')return busy(b,async()=>{
    const r=await api('testmcp',{id})
    show('ChatGPT connection test',r.error?`<p class="warn">${esc(r.error)}</p>`:
@@ -606,6 +625,9 @@ document.addEventListener('submit',e=>{
  const f=e.target,data=new FormData(f),o=Object.fromEntries(data),ids=data.getAll('ids')
  busy(f.querySelector('button'),async()=>{
   switch(f.id){
+    case 'alerts':
+      await api('alerts',{events:data.getAll('events'),thresholds:o})
+      return render()
     case 'paired':{
       const mode=f.dataset.mode,u=state.release.updates
       const to=mode==='rollback'?state.deployment.previous.commit:u.latest

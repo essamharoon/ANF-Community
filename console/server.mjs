@@ -1,3 +1,5 @@
+import {incidents} from './incidents.mjs'
+import {offsite} from './offsite.mjs'
 import {launchReport} from './launch.mjs'
 import {cardStudio} from './card-studio.mjs'
 import {reservationEngine} from './booking.mjs'
@@ -40,7 +42,7 @@ const ok=(cond,message='Invalid input')=>{if(!cond)throw Object.assign(Error(mes
 const validate=ids=>{ok(Array.isArray(ids)&&ids.every(id=>names.includes(id)));return [...new Set(ids)]}
 const title=s=>{ok(typeof s==='string'&&s.trim()&&s.length<=70&&!/[\x00-\x1f]/.test(s));return s.trim()}
 
-export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryA2a=false,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
+export function consoleApp({opsEnv={},delegationRequired=false,revelMode=process.env.ANF_REVEL_MODE??'verified',revelClientId=process.env.ANF_REVEL_CLIENT_ID,dir,owner,aiEnv,aiTransport,syncEnv,updateEnv,updateTransport,discoveryReader,onOwnerLogin,resolveTxt,directoryA2a=false,directoryDemo=false,transport=fetch,reader=publicJSON,ops=null,sender,proxy=false,protectedOwner=proxy,allowedOrigins,revelEnabled=false,origin=staging}){
   const stats=httpStats()
   const site=new URL(origin)
   if(site.origin!==origin||!(site.protocol==='https:'||site.protocol==='http:'&&site.hostname==='localhost'))throw Error('Use an exact HTTPS console origin or HTTP localhost')
@@ -135,7 +137,9 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
     const a=agent(proofs.get(c)??hash(c))
     return a?{tenantId:'anf-staging',agentId:a.id,scopes:scopes(JSON.parse(a.permissions))}:null
   }}
-  const counters=new SqliteQuota(dir+'/quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600,agent:90,user:60},write:{tenant:1,agent:1,user:1}})
+  const scale=Number(opsEnv.ANF_READ_CAPACITY||1)
+  if(!Number.isInteger(scale)||scale<1||scale>10)throw Error('ANF_READ_CAPACITY must be 1–10')
+  const counters=new SqliteQuota(dir+'/quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600*scale,agent:90*scale,user:60},write:{tenant:1,agent:1,user:1}})
   const quota={take:(p,kind)=>kind==='write'&&p.agentId!=='Workflow owner'?false:counters.take(p,kind),close:()=>counters.close()}
   function build({apps,pin,flows=[]}){
     const current={apps,pin,flows,extra:[...apps.flatMap(routesFor),...flowRoutes(flows)]}
@@ -169,7 +173,7 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
       agents:issued.map(a=>({id:a.id,digest:a.digest,expires:a.expires,scopes:scopes(JSON.parse(a.permissions))}))}
   }):null
   const syncedActions=new Set(['review','agent','revoke','design','saveflow','savebatch','rotateflow','deleteflow','pause','connect','theme'])
-  const moduleQuota=new SqliteQuota(dir+'/modules-quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600,agent:90,user:60},write:{tenant:40,agent:30,user:30}})
+  const moduleQuota=new SqliteQuota(dir+'/modules-quota.db',{discover:{tenant:300,agent:60,user:30},read:{tenant:600*scale,agent:90*scale,user:60},write:{tenant:40,agent:30,user:30}})
   const modules=community({db,read,save,log,tx,auth,flow,quota:moduleQuota,ops:records,federation:access,evidence:chain,destinations})
   const app=express()
   app.disable('x-powered-by')
@@ -202,6 +206,8 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
       if(!lastCheck||Date.now()-lastCheck>=150000)await probe()
       if(!shutting)await recovery.maintain()
     }catch{healthy=false;console.warn('Maintenance failed')}
+    if(!shutting&&ops)await remote.tick(recovery.current())
+    if(!shutting)try{await alerts.tick(diagnostics())}catch{console.warn('Incident check failed')}
   }
   const ready=()=>!shutting&&(!sync||sync.healthy())&&healthy&&recovery.ready()&&(!canReadRevel()||upstream==='healthy'&&Date.now()-lastCheck<420000)
   const currentBackup=recovery.current
@@ -213,17 +219,11 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
     const launch=launchReport({traffic,health,session,protectedOwner,ready:ready(),restricted:destinations.restricted,
       blocked:destinationsBlocked,uncertain,pending,issuer:!!read('issuer'),delegationRequired,https:site.protocol==='https:',
       demo:revelEnabled&&directoryDemo,revision:updateEnv?.SOURCE_COMMIT||process.env.REVISION})
-    return {traffic,...health,uncertain,pending,unresolved:launch.blockers,launch,protectedOwner,ready:ready(),
+    return {offsite:remote.status(),traffic,...health,uncertain,pending,unresolved:launch.blockers,launch,protectedOwner,ready:ready(),
       destinationsBlocked,restricted:destinations.restricted,destinationCount:destinations.status().origins.length}
   }
   const report=()=>({...auth.status(),protectedOwner,...recovery.status(),revel:canReadRevel()?upstream:'idle',
     lastCheck,healthy,failed:auditSummary(),ready:ready()})
-  let interval
-  if(ops){
-    void maintain()
-    interval=setInterval(maintain,60000)
-    interval.unref()
-  }
   app.use((req,res,next)=>{
     res.set({'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'"+(revelEnabled||live.extra.some(r=>r.journey)?" https://revel-api.eh4.me":"")+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Strict-Transport-Security':'max-age=31536000'})
@@ -231,7 +231,7 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
     next()
   })
   app.use(stats.record)
-  app.use(traffic(proxy))
+  app.use(traffic(proxy,scale))
   const reserve=bookingAgent&&reservationEngine({claims:flow.claims,quota:counters,provider:fans.reservation,
     ready:()=>healthy&&!shutting&&recovery.ready()&&auth.status().mfa,
     audit:{async append(e){log(e.agentId||'Anonymous',e.capability,e.outcome||e.stage,e.requestId)}}})
@@ -266,6 +266,14 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
   const releaseStatus=releases({action,secureChange,auth,tx,ok,log,ready,ops,currentBackup,linked:!!sync})
   const updates=deployment({env:updateEnv||{ANF_UPDATE_CHECK:'false'},transport:updateTransport,action,ok,auth,
     secureChange,ready,backup:recovery.backup,log,current:releaseStatus().current,linked:!!sync&&!!ops&&protectedOwner})
+  const remote=offsite({env:opsEnv,ops,read,save,fingerprint:chain.fingerprint})
+  const alerts=incidents({origin,env:opsEnv,read,save,action,gate,log})
+  let interval
+  if(ops){
+    void maintain()
+    interval=setInterval(maintain,60000)
+    interval.unref()
+  }
   const publishedCards=cardStudio({current:()=>live,action,tx,read,save,log})
   installDirectory({app,directoryA2a,action,read,save,tx,secureChange,auth,log,quota:moduleQuota,origin,ok,small,resolveTxt,demoEnabled:()=>directoryDemo&&revelEnabled})
   auth.install(action)
@@ -308,7 +316,7 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
   })
   const agents=()=>db.prepare('SELECT id,name,permissions,expires,revoked FROM agents ORDER BY rowid DESC').all().map(a=>({...a,permissions:JSON.parse(a.permissions)}))
   const history=(limit,before=Number.MAX_SAFE_INTEGER)=>db.prepare('SELECT * FROM audit WHERE id<? ORDER BY id DESC LIMIT ?').all(before,limit)
-  action('state',()=>({gatewayOrigin,syncHealthy:sync?.healthy(),release:{...releaseStatus(),updates:updates.status()},revelEnabled,pin:live.pin,designs:designs(),security:report(),settings:config(),theme:theme(),routes:[...builtin,...live.extra],enabled:enabled(),published:live.apps,agents:agents(),audit:history(80),drafts:read('drafts',[]).map(({rows,...d})=>({...d,count:rows.length})),requests:read('requests',[]),
+  action('state',()=>({alerts:alerts.status(),offsite:remote.status(),gatewayOrigin,syncHealthy:sync?.healthy(),release:{...releaseStatus(),updates:updates.status()},revelEnabled,pin:live.pin,designs:designs(),security:report(),settings:config(),theme:theme(),routes:[...builtin,...live.extra],enabled:enabled(),published:live.apps,agents:agents(),audit:history(80),drafts:read('drafts',[]).map(({rows,...d})=>({...d,count:rows.length})),requests:read('requests',[]),
     totals:db.prepare("SELECT result,count(*) AS n FROM audit WHERE at>=? AND actor NOT IN ('Owner','Health monitor') AND instr(action,'.')>0 GROUP BY result").all(Date.now()-86400000)}))
   action('audit',({before})=>{ok(Number.isSafeInteger(before));return history(100,before)})
   action('connect',async(_,res)=>{
@@ -517,7 +525,7 @@ export function consoleApp({delegationRequired=false,revelMode=process.env.ANF_R
     res.status(code).json({error:code===503?'Service unavailable':'Invalid request or file too large'})
   })
   return {app,maintain,sync,drain:()=>{shutting=true;clearInterval(interval)},close:()=>{updates.close();clearInterval(interval);quota.close();moduleQuota.close();db.close()},
-    settle:()=>Promise.allSettled([testing,recovery.settle()])}
+    settle:()=>Promise.allSettled([testing,recovery.settle(),remote.settle(),alerts.settle()])}
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   process.umask(0o077)
@@ -526,7 +534,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     syncEnv:process.env,updateEnv:process.env,delegationRequired:process.env.ANF_REQUIRE_DELEGATION==='1',
     onOwnerLogin:local?()=>rmSync('/vault/initial-console-key',{force:true}):undefined,transport:local?proxyRead:fetch,
     allowedOrigins:process.env.ANF_ALLOWED_ORIGINS,origin:process.env.ANF_CONSOLE_ORIGIN||(local?staging:'http://localhost:8080'),
-    revelEnabled:process.env.ANF_REVEL==='1',directoryA2a:process.env.ANF_DIRECTORY_A2A==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})
+    opsEnv:process.env,revelEnabled:process.env.ANF_REVEL==='1',directoryA2a:process.env.ANF_DIRECTORY_A2A==='1',directoryDemo:process.env.ANF_DIRECTORY_DEMO==='1',proxy:local,ops:local?{folder:'/snapshots',key:'/vault/backup.key'}:null})
   await instance.sync?.start()
   const server=instance.app.listen(8080,local?'0.0.0.0':'127.0.0.1',()=>console.log('Console ready'))
   server.headersTimeout=10000
