@@ -80,6 +80,18 @@ def selection(query):
     return dict(event=query["event"], tier=query["tier"], quantity=int(query["quantity"]), currency=query["currency"])
 
 
+def holder_name(event, count):
+    # Only this sandbox series explicitly requires fictional details.
+    if not event.require_ticket_names:
+        return None
+    require(count == 1 and event.max_tickets_per_user == 1
+            and event.organization.slug == "anf-asian-cup-2027"
+            and re.fullmatch(r"afc-2027-m(0[1-9]|[1-4][0-9]|5[01])", event.slug)
+            and (event.description or "").startswith("Booking demo only.")
+            and "Use fictional details." in event.description)
+    return "Demo Fan"
+
+
 def resolve(user, data, lock=False):
     from events.models import Event, TicketTier
     from events.service.event_manager import EventManager
@@ -97,6 +109,7 @@ def resolve(user, data, lock=False):
     require(tier.seat_assignment_mode == "none" and not tier.require_guest_names)
     require(tier.currency == data["currency"] and not tier.grants_membership_tier_id)
     require(tier.total_available is None or tier.total_available >= data["quantity"])
+    holder_name(event, data["quantity"])
     EventManager(user, event).check_eligibility(raise_on_false=True)
     return event, tier
 
@@ -105,7 +118,8 @@ def issue(user, event, tier, count):
     from events.schema.checkout import TicketPurchaseItem
     from events.service.batch_ticket_service import BatchTicketService, CartGroup
 
-    group = CartGroup(tier=tier, items=[TicketPurchaseItem() for _ in range(count)])
+    name = holder_name(event, count)
+    group = CartGroup(tier=tier, items=[TicketPurchaseItem(guest_name=name) for _ in range(count)])
     tickets = BatchTicketService(event, user=user, groups=[group]).create_batch()
     require(isinstance(tickets, list) and len(tickets) == count)
     require(all(t.status == "active" and t.user_id == user.pk and t.tier_id == tier.pk

@@ -47,6 +47,7 @@ class Tests(unittest.TestCase):
                   price_type="fixed", payment_method="free", price=0, seat_assignment_mode="none",
                   require_guest_names=False, currency="SAR", grants_membership_tier_id=None, total_available=4)
         models = Mock()
+        models.Event.objects.for_user.return_value.get.return_value.require_ticket_names = False
         models.TicketTier.objects.for_visible_event.return_value.get.return_value = tier
         with patch.dict(sys.modules, {"events.models": models, "events.service.event_manager": Mock()}):
             data = dict(event="Cup", tier="General", currency="SAR", quantity=2)
@@ -91,3 +92,27 @@ class Tests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 booking.handle(request)
             issue.assert_called_once()
+
+
+class HolderTest(unittest.TestCase):
+    def test_named_fixture_and_native_batch(self):
+        event = NS(pk=2, require_ticket_names=True, max_tickets_per_user=1,
+                   organization=NS(slug="anf-asian-cup-2027"), slug="afc-2027-m15",
+                   description="Booking demo only. Dates are simulated. Use fictional details.")
+        service = Mock()
+        service.return_value.create_batch.return_value = [
+            NS(status="active", user_id=1, tier_id=3, event_id=2)]
+        with patch.dict(sys.modules, {
+            "events.schema.checkout": NS(TicketPurchaseItem=NS),
+            "events.service.batch_ticket_service": NS(BatchTicketService=service, CartGroup=NS)
+        }):
+            booking.issue(NS(pk=1), event, NS(pk=3), 1)
+            self.assertEqual(service.call_args.kwargs["groups"][0].items[0].guest_name, "Demo Fan")
+            for key, value in dict(slug="other", description="Real event",
+                                   organization=NS(slug="other"), max_tickets_per_user=4).items():
+                with patch.object(event, key, value), self.assertRaises(ValueError):
+                    booking.issue(NS(pk=1), event, NS(pk=3), 1)
+            with self.assertRaises(ValueError):
+                booking.issue(NS(pk=1), event, NS(pk=3), 2)
+            service.assert_called_once()
+        self.assertIsNone(booking.holder_name(NS(require_ticket_names=False), 1))
