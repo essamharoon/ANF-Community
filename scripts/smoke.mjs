@@ -42,6 +42,9 @@ if(query){
     const answer=await read('/registry/a2a',{jsonrpc:'2.0',id:1,method:'SendMessage',params:{
       message:{role:'ROLE_USER',messageId:randomUUID(),parts:[{data:{query}}]}}},{'A2A-Version':'1.0'})
     assert.deepEqual(ids(answer.result.message.parts[0].data.result.items),rest)
-    console.log('PASS advertised A2A directory agreement')
+    const task=await read('/registry/a2a',{jsonrpc:'2.0',id:2,method:'GetTask',params:{id:randomUUID()}},{'A2A-Version':'1.0'})
+    assert.equal(task.id,2)
+    assert.equal(task.error?.code,-32001)
+    console.log('PASS advertised A2A directory agreement and unknown task response')
   }
 }

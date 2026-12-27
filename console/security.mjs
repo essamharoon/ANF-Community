@@ -42,7 +42,7 @@ function unwrap(wrapped,key){
   dec.setAuthTag(raw.subarray(28,44))
   return Buffer.concat([dec.update(raw.subarray(44)),dec.final()])
 }
-export function traffic(proxy){
+export function traffic(proxy,scale=1){
   const buckets=new Map()
   let minute=-1,total=0
   return (req,res,next)=>{
@@ -52,10 +52,10 @@ export function traffic(proxy){
     const last=String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim()
     const ip=proxy&&isIP(last)?last:req.socket.remoteAddress
     const login=/^\/admin\/(?:login|rotate|enroll|replacefactor|enable|disable|commitflow|saveflow|savebatch|aimodel|rotateflow|deleteflow|change|inspect)\/?$/i.test(req.path)
-    const access=/^\/admin\/(?:agent|review|discover|release|deployrelease|checkupdates|registrydemo|registrystart|registrypublish|registryremove)\/?$/i.test(req.path)
+    const access=/^\/admin\/(?:alerts|alerttest|agent|review|discover|release|deployrelease|checkupdates|registrydemo|registrystart|registrypublish|registryremove)\/?$/i.test(req.path)
     const k=(health?'h':login?'s':access?'a':'r')+ip
     const count=(buckets.get(k)||0)+1
-    if((!health&&++total>3600)||count>(health?180:login||access?10:360)){
+    if((!health&&++total>3600*scale)||count>(health?180:login||access?10:360)){
       res.set('Retry-After',String(60-Math.floor(Date.now()/1000)%60))
       return res.status(429).json({error:'Rate limit reached. Retry in one minute.'})
     }

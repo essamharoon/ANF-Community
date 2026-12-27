@@ -71,3 +71,36 @@ If rollout fails, stop promotion. Preserve the volumes and audit evidence. Rever
 ## Production release gates still open
 
 Validate live MFA enrollment and require enforced organizational identity and role separation, trusted ingress, independent audit export and alerts, an off-host recovery drill, measured recovery objectives, high availability with shared atomic state, representative peak load testing and independent security review. No production approval is implied.
+
+## Managed console deployment options
+
+Copy the relevant entries from [the environment template](../.env.example) into the console environment or a private Compose .env file. Restart the console after changes. Keep credentials out of source control, screenshots and chat. The standalone SDK and gateway do not run this monitoring loop.
+
+### Offsite recovery
+
+A second copy protects against losing every volume on the console host. Leave ANF_BACKUP_S3_BUCKET empty during local tests. To enable replication, configure the six ANF_BACKUP_S3_* values. Use a dedicated private bucket, region, HTTPS endpoint origin without a trailing slash, workspace-specific prefix and scoped access key pair. Allow path-style signed GET and PUT, conditional creation and overwriting the small privacy-probe.enc object. Configure retention and versioning at the storage provider. ANF never deletes remote copies.
+
+Before copying each verified local snapshot, the console requires an anonymous GET of a harmless probe to return 403. This check cannot rule out every object-specific policy. Review bucket policies independently. The console copies encrypted data under PREFIX/SHA256.enc and downloads it to verify the checksum, decryption, SQLite integrity and signed audit. It rechecks every six hours and retries failures after five minutes. The snapshot schedule remains daily. Remote failures appear in Settings without taking down local service.
+
+Escrow /vault/backup.key in a separate recovery vault. Independently record the SHA-256 and audit fingerprint shown in Settings for each recovery point. Losing the key makes recovery impossible. Keep the recovery environment disconnected from provider traffic. Using a clean machine with the same ANF build, supply the S3 settings and a fresh ADMIN_DIGEST through secure environment injection. Run the following with a destination directory that does not yet exist.
+
+```sh
+node scripts/offsite-restore.mjs /secure/backup.key /recovery/new-data "$SNAPSHOT_SHA256" "$AUDIT_FINGERPRINT"
+```
+
+Follow the offline recovery steps above, including new access credentials, MFA, integration review and reconciliation. This covers the console database only. Back up any separate gateway database independently. Run a restore drill on another host and record elapsed time and lost updates before approving production.
+
+### Incident routing
+
+Settings → Incident alerts controls event types and rolling 15-minute thresholds. Use defaults restores the deployment values. Checks run about once a minute. With no ANF_ALERT_WEBHOOK_URL, incidents stay in the console. For delivery set a dedicated public HTTPS webhook on port 443 and ANF_ALERT_FORMAT to json, slack or discord. JSON includes origin, status, incidents and at (Unix milliseconds). Send test requests a TEST notification. Check receipt with the responder. OPEN and RECOVERED events are queued with five-minute retries and a 30-event limit. A successful HTTP response only proves endpoint acceptance. Set up independent monitoring of /health/ready from outside the host to detect a stopped process or host failure.
+
+### Reproduce the load drill
+
+Run on Node 24 with dependencies installed. The script creates a disposable loopback console, 32 simulated client IPs, eight agents and a provider with a 40 ms delay. The first two phases mix 80% discovery metadata and 20% scoped reads. The final five seconds use scoped reads only.
+
+```sh
+node scripts/traffic-drill.mjs 25 100 120
+ANF_READ_CAPACITY=10 node scripts/traffic-drill.mjs 100 250 60
+```
+
+One local run at default limits served 3,000 steady requests (p95 47 ms) and 500 mixed burst requests. The final read burst had 382 successes and 118 rate limits. At multiplier 10 all 6,000 steady requests and both 1,250-request bursts succeeded (phase p95 44.5, 43.9 and 45.4 ms). Fixed minute boundaries affect results. ANF_READ_CAPACITY accepts integers 1–10 and scales the aggregate non-health HTTP ceiling and tenant and agent read quotas. Per-IP, login, per-user and write quotas remain unchanged. Keep the default of 1 until the ingress, database and real upstream limits are measured. These runs exclude external network latency, payment and live provider traffic.

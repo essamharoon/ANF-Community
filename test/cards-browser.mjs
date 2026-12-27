@@ -13,6 +13,12 @@ export async function testCards({host,origin,cookie,admin}){
     await page.route(host+'/admin/**',async route=>route.fulfill({response:await route.fetch({headers:{...route.request().headers(),origin,cookie}})}))
     page.on('dialog',d=>d.type()==='prompt'?d.accept('Library cards'):d.accept())
     page.setDefaultTimeout(10000)
+    await page.goto(host+'/#settings')
+    await page.locator('#alerts input[name=errors]').fill('7')
+    await Promise.all([page.waitForResponse(r=>r.url()===host+'/admin/alerts'&&r.ok()),page.getByRole('button',{name:'Save alerts'}).click()])
+    await page.reload()
+    assert.equal(await page.locator('#alerts input[name=errors]').inputValue(),'7')
+    assert.equal(await page.locator('[data-action=alerttest]').count(),0)
     await page.goto(host+'/#cards')
     await page.locator('#csCard').waitFor()
     const cards=(await admin('cards')).cards
