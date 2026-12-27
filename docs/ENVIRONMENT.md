@@ -4,6 +4,10 @@
 
 **Private ChatGPT connection.** [Connect through native MCP](MCP.md) on the console origin. No additional variables are required. Enter the scoped agent key only on the ANF consent page. The owner key is for console administration.
 
+## Readiness policy
+
+Set `ANF_REQUIRE_DELEGATION=1` on the console to require an external delegation issuer in the launch report. The default is 0. This setting changes the readiness assessment only. It never enables delegation or bypasses authentication. See [production checks](PRODUCTION.md).
+
 ## Choose the file you deployed
 
 | Deployment | What you supply |

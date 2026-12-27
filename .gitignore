@@ -5,3 +5,5 @@ anf-local/
 .env*
 *.db*
 ANF-preview.html
+__pycache__/
+*.pyc

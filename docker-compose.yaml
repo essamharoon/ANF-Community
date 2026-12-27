@@ -7,6 +7,7 @@ services:
     environment:
       # Ask Coolify for a route. It injects the selected browser URL as COOLIFY_URL.
       SERVICE_FQDN_CONSOLE_8080:
+      ANF_REQUIRE_DELEGATION: ${ANF_REQUIRE_DELEGATION:-0}
       ANF_DIRECTORY_A2A: ${ANF_DIRECTORY_A2A:-0}
       ANF_REVEL_MODE: ${ANF_REVEL_MODE:-verified}
       ANF_REVEL_CLIENT_ID: ${ANF_REVEL_CLIENT_ID:-}

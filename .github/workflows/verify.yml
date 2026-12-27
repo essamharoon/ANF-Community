@@ -1,0 +1,48 @@
+name: ANF verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run verify
+      - run: npm run test:cards
+      - run: python3 -B -m unittest discover -s integration/revel-booking
+      - run: npm audit --omit=dev --audit-level=high
+      - run: docker build -t anf-console:check .
+      - run: docker compose config --quiet
+      - name: Start and restart a disposable managed console
+        run: |
+          set -eu
+          container="$(docker run -d --network none --volume /data --volume /vault --volume /snapshots \
+            -e ANF_CONSOLE_ORIGIN=https://console.example.org -e ANF_UPDATE_CHECK=false \
+            anf-console:check node scripts/coolify.mjs --auto)"
+          trap 'docker rm -fv "$container" >/dev/null' EXIT
+          check_ready() {
+            for attempt in $(seq 1 45); do
+              if docker exec "$container" node -e 'fetch("http://127.0.0.1:8080/health/ready").then(r=>r.json()).then(d=>process.exit(d.ok && d.backupVerified ? 0 : 1))' 2>/dev/null; then return 0; fi
+              sleep 1
+            done
+            echo "Managed console failed readiness or backup verification"
+            return 1
+          }
+          check_ready
+          docker restart -t 45 "$container"
+          check_ready

@@ -126,12 +126,13 @@ export function destinationPolicy(config,{protectedOwner,read,save,log,initial,r
 // Aggregate only bounded counters. Never retain request content, IPs, credentials or URLs.
 export function httpStats(){
   const started=Date.now(),series=new Map()
+  const empty=()=>({total:0,limited:0,errors:0,denied:0,slow:0,admin:0,gateway:0,delegation:0,mcp:0,oauth:0,other:0})
   function record(req,res,next){
     const at=performance.now()
-    const group=req.path.startsWith('/admin/')?'admin':/^\/(personal\/)?v1\//.test(req.path)?'gateway':req.path.startsWith('/delegation/')?'delegation':'other'
+    const group=req.path==='/mcp'?'mcp':req.path.startsWith('/oauth/')?'oauth':req.path.startsWith('/admin/')?'admin':/^\/(personal\/)?v1\//.test(req.path)?'gateway':req.path.startsWith('/delegation/')?'delegation':'other'
     res.once('finish',()=>{
       const bucket=Math.floor(Date.now()/minute)
-      if(!series.has(bucket))series.set(bucket,{total:0,limited:0,errors:0,denied:0,slow:0,admin:0,gateway:0,delegation:0,other:0})
+      if(!series.has(bucket))series.set(bucket,empty())
       const s=series.get(bucket)
       s.total++;s[group]++
       if(res.statusCode===429)s.limited++
@@ -143,7 +144,7 @@ export function httpStats(){
     next()
   }
   function totals(){
-    const out={total:0,limited:0,errors:0,denied:0,slow:0,admin:0,gateway:0,delegation:0,other:0}
+    const out=empty()
     const now=Math.floor(Date.now()/minute)
     for(const [k,row] of series)if(k<=now&&k>now-15)for(const field of Object.keys(out))out[field]+=row[field]
     return {started,...out}

@@ -1,5 +1,22 @@
 # ANF developer guide
 
+## Choose how to integrate
+
+Use the managed console for reviewed API reads, workflows and interactive ChatGPT cards. Use the SDK when your application needs custom handlers or protocol adapters. The business service remains responsible for ownership, inventory, prices and actual side effects.
+
+### Publish a first card without writing a handler
+
+1. Sign into your console as workspace owner. In **API importer**, import a sanitized OpenAPI document. Approve the exact API origin. For a catalog, choose a GET operation and select only public fields such as product name, SKU and availability.
+2. Test the response in **Playground**, review the mapping and approve it. For an authenticated upstream, use **Workflows**, store its credential there and explicitly share the read. A directory listing alone does not create an executable card.
+3. Open **Card Studio**, select the provider and result source, then choose **New card**. Drag a heading onto the canvas and bind it to the product name. Add a badge bound to availability. Add an action targeting an approved detail lookup on the same origin and map its SKU argument to the row's SKU.
+4. Select **Preview → Test mapping**. Check the phone and wide layouts, then save a draft. **Saved cards** keeps reusable designs per source. **Publish** updates new results for the selected operation. Existing messages retain their previous content. For non-chat API rendering, expand **API result formatting**.
+5. In **AI agents**, grant a test agent the list and detail reads. Connect a client to the console's OAuth-protected `/mcp` endpoint and test with a new result. Repeat with a list-only grant. The detail button should disappear. A published action cannot give a viewer additional permissions.
+6. For changes requiring owner review, use an approved workflow proposal and test its confirmation separately. The proposal queues an owner review. A provider operation still requires authorization. For a public listing, verify domain control and publish through **Service registry**.
+
+The public `/registry/mcp` endpoint returns directory metadata. It cannot run the private `/mcp` tools. Avoid credentials in prompts, OpenAPI examples, sample JSON, card labels or query strings. Hiding a visual field does not remove data from the API response. Restrict the reviewed mapping itself.
+
+See [Card Studio](CHATGPT.md#build-a-card-without-code), [private MCP](MCP.md), [workflows](WORKFLOWS.md), [registry](REGISTRY.md) and [release checks](PRODUCTION.md). These guides describe the source checkout. The npm package contains the SDK and CLI.
+
 ## From an API description to working code
 
 Use a local OpenAPI JSON document without secrets. The CLI saves a copy. Keep review folders out of version control. The generated review identifies operations that need decisions. A new directory is required to avoid overwriting prior work. Planning never contacts a URL in the document.

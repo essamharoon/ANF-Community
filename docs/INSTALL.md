@@ -151,7 +151,7 @@ When the test ends, revoke the agent under **AI agents**. The same discovery req
 
 ## 9. Design the result and explore the modules
 
-Use **UI builder** to change labels, order, layout, formatting and language direction. Preview with sample JSON and save the view. A view changes presentation. It cannot grant fields omitted from the approved API mapping.
+Use **Card Studio → API result formatting** to change labels, order, layout, formatting and language direction. Preview with sample JSON and save the view. A view changes presentation. It cannot grant fields omitted from the approved API mapping.
 
 ![Table editor with selected fields and result preview](images/install/10-builder.png)
 

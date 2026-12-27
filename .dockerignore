@@ -5,3 +5,8 @@
 !src/
 !console/
 !scripts/
+console/*.test.mjs
+console/test.mjs
+scripts/benchmark-reads.mjs
+scripts/load.mjs
+scripts/test-package.mjs

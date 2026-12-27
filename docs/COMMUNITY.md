@@ -10,7 +10,7 @@ See [Forms, authenticated APIs and workflows](WORKFLOWS.md) for the visual desig
 
 | Application need | Start here | Boundaries |
 | --- | --- | --- |
-| Public catalog, learning directory, knowledge base or status feed | API importer and UI builder | Reviewed HTTPS GET operations on public JSON data |
+| Public catalog, learning directory, knowledge base or status feed | API importer and Card Studio → API result formatting | Reviewed HTTPS GET operations on public JSON data |
 | Internal inventory, account history, CRM or ERP | SDK service with an application-owned handler | Verify identity, tenant, resource ownership and delegation. Keep secrets inside your backend. |
 | Order, refund, appointment or other change | SDK write with explicit authorization | Require delegated user, approval evidence, durable claim store, idempotency and reconciliation. The console supports a single owner-approved POST. Model tools remain read-only. |
 | Existing AI product | Server-side tool binding, REST, MCP or A2A as appropriate | Test the actual model, client and transport. Clients can always choose their own user interface. |
@@ -42,7 +42,7 @@ Revel is off by default. The dedicated deployment opts in with `ANF_REVEL=1`. Ke
 1. Open **API importer**. Import a sanitized OpenAPI 3.0 or 3.1 JSON document or choose **Try sample API**. Importing a draft makes no upstream calls.
 2. Choose a public GET operation. For a catalog returning `{"data":{"items":[{"name":"Bag","price":78,"internalCode":"omit"}]}}`, select `data.items` and `name, price`. Each selected parameter is passed as a string. Integer, decimal number and boolean input have additional validation.
 3. Review the exact destination, public fields and scopes before publication. See [connector limits](CONSOLE.md#public-connector-limits). Playground performs an actual read. Do not supply secrets or personal data.
-4. Choose the operation in **UI builder**. Reorder fields using the arrows, set labels, title, locale, direction, accent and formatting. Choose cards, table, list, metrics or text. Formats use UTC for dates, fractions for percentages and the selected currency for display. No conversion is performed. Try the six local examples or supply synthetic rows in the preview. Local examples export JSON. Only published operations support saving.
+4. Choose the operation in **Card Studio → API result formatting**. Reorder fields using the arrows, set labels, title, locale, direction, accent and formatting. Choose cards, table, list, metrics or text. Formats use UTC for dates, fractions for percentages and the selected currency for display. No conversion is performed. Try the six local examples or supply synthetic rows in the preview. Local examples export JSON. Only published operations support saving.
 5. Save and run the read in **Playground**. The structured `rows` are unchanged. Clients receive `presentation` and, for a saved view, `text`. Rendering is up to each client. This editor builds result views. Use **Workflows** for input forms and multi-step sequences.
 6. Saving a view cannot widen the field set. Changing an application's mapping by approval clears its saved views and its grants. Reissue access with the new scope. Inspect the audit log and test revocation.
 

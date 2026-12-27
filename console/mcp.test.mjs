@@ -144,6 +144,10 @@ for(const [name,redirect_uri] of [
     delete input.id
     input.s1_search='Hello'
   }
+  if(process.env.ANF_BROWSER_CHECK==='1'&&name==='Revel'&&redirect_uri.includes('chatgpt')){
+    const {testCards}=await import('../test/cards-browser.mjs')
+    await testCards({host,origin,cookie,admin})
+  }
   const agent=await admin('agent',{name:'Private test',ids,days:1})
   const check=await admin('testmcp',{id:agent.id})
   assert.deepEqual(check.tools.map(t=>t.id),ids)
