@@ -51,9 +51,9 @@ test('explicit card then ANF default take priority, even when translation is off
     await t.localize(meta['anf/view'])
     emit({_meta:meta,structuredContent:{result}})
     assert.equal(doc.lang,language||'pt-BR')
-    assert.equal(header.textContent,language==='en'?'Search':(language||'pt')+' Search')
+    assert.equal(header.textContent,language==='en'?'Search':(language||'pt-BR')+' Search')
   }
-  assert.deepEqual(calls.map(c=>c.target),['pt','fr'])
+  assert.deepEqual(calls.map(c=>c.target),['pt-BR','fr'])
   const meta=presentation({title:'Search'},result,{}, {collection:{title:'Search',language:'fr'}},'ja')
   await cardTranslator(endpoint,async()=>{throw Error()}).localize(meta['anf/view'])
   emit({_meta:meta,structuredContent:{result}})
@@ -137,4 +137,17 @@ test('shared booking terminology avoids ambiguous machine translations across pr
     assert.equal(pack['Custom text'],'ar Custom text')
   }
   assert.ok(!calls.flatMap(c=>c.q).includes('Sign in to book free tickets'))
+})
+
+test('host locales select regional and legacy model codes without changing card locale',async()=>{
+  for(const [locale,target] of Object.entries({
+    'pt-BR':'pt-BR','pt-PT':'pt','zh-HK':'zh-Hant','zh-Hans-TW':'zh-Hans',
+    'zh-TW':'zh-Hant','zh-SG':'zh-Hans','fil-PH':'tl','tl':'tl','no-NO':'nb',
+    'nb-NO':'nb','iw-IL':'he','hi-IN':'hi','ko-KR':'ko','tr-TR':'tr'
+  })){
+    const calls=[],t=cardTranslator(endpoint,mock(calls))
+    const view=await t.localize({locale,designs:{collection:{title:'Custom text'}}})
+    assert.equal(calls[0].target,target,locale)
+    assert.equal(view.packs[Intl.getCanonicalLocales(locale)[0]]['Custom text'],target+' Custom text')
+  }
 })

@@ -54,14 +54,16 @@ services:
 
   anf-translator:
     # LibreTranslate v1.11.0, multi-architecture image. No host port or proxy route.
-    image: libretranslate/libretranslate@sha256:0fc2e45e252c94adb64046e8f21a6635f860bdeceeff1a15283434a7b7f98c30
+    build: ./deploy/translator
     restart: unless-stopped
     cpus: 2.0
     mem_limit: 3g
     labels:
       - traefik.enable=false
     environment:
-      LT_LOAD_ONLY: ${ANF_TRANSLATE_MODELS:-en,ar,fr,es,de,ja}
+      # No LT_LOAD_ONLY. Refresh even if the volume already has a partial catalog.
+      LT_UPDATE_MODELS: "true"
+      PYTHONUNBUFFERED: "1"
       LT_THREADS: "2"
       LT_DISABLE_WEB_UI: "true"
       LT_DISABLE_FILES_TRANSLATION: "true"
@@ -72,8 +74,8 @@ services:
     volumes:
       - models:/home/libretranslate/.local
     healthcheck:
-      test: ["CMD", "./venv/bin/python", "scripts/healthcheck.py"]
-      start_period: 6m
+      test: ["CMD", "./venv/bin/python", "-c", "import requests; requests.get('http://127.0.0.1:5000/health', timeout=5).raise_for_status()"]
+      start_period: 20m
       interval: 30s
       timeout: 8s
       retries: 4

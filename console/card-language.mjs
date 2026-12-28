@@ -6,6 +6,16 @@ import {outbound} from './outbound.mjs'
 
 const {ja,tag,labels}=cardLanguages()
 
+// The host uses BCP 47 tags. Keep that tag for formatting and translate only
+// the model identifier. Intl canonicalizes tl to fil, and legacy iw to he.
+function modelCode(lang){
+  if(lang.language==='zh')return lang.maximize().script==='Hant'?'zh-Hant':'zh-Hans'
+  if(lang.language==='pt'&&lang.region==='BR')return 'pt-BR'
+  if(lang.language==='fil')return 'tl'
+  if(lang.language==='no')return 'nb'
+  return lang.language
+}
+
 // Translate complete, unambiguous UI phrases. Inject quantities only in the
 // renderer, since a translation model may rewrite or remove a placeholder.
 const quantities=new Map([
@@ -90,7 +100,7 @@ export function cardTranslator(env={},send){
     }
     await Promise.all([...groups].map(async([code,group])=>{
       const lang=new Intl.Locale(code)
-      const target=lang.language==='zh'&&lang.maximize().script==='Hant'?'zt':lang.language
+      const target=modelCode(lang)
       const base=target==='ja'?ja:{}
       const original=labels(group).filter(s=>!Object.hasOwn(base,s)).slice(0,220)
       if(!original.length)return
